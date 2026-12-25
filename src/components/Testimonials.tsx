@@ -106,7 +106,7 @@ const Testimonials = () => {
           <div className="inline-flex items-center gap-3 px-6 py-3 rounded-full bg-card border border-border shadow-elegant">
             <div className="flex gap-0.5">
               {[...Array(5)].map((_, i) => (
-                <Star key={i} className="h-5 w-5 text-secondary fill-secondary" />
+                <Star key={i} className={`h-5 w-5 text-secondary ${i < 4 ? "fill-secondary" : "fill-none opacity-40"}`} />
               ))}
             </div>
             <span className="font-semibold text-foreground">4.0/5</span>

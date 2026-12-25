@@ -64,7 +64,7 @@ export const defaultSiteSettings: SiteSettings = {
   about: {
     title: "A Culinary Journey in the Heart of Kishoreganj",
     description: "Welcome to Belly Full — the first authentic multicuisine restaurant and café in Kishoreganj. Since 2022, we've been on a mission to bring diverse culinary experiences to our beloved city. Our passionate team of chefs crafts each dish with love, blending traditional recipes with modern techniques to create unforgettable dining moments.",
-    secondaryDescription: "Whether you're craving the rich flavors of Bengali cuisine, the aromatic spices of Indian dishes, or the comfort of international classics, Belly Full promises a feast for your senses. Join us for breakfast, lunch, or dinner, and let us fill not just your belly, but your heart.",
+    secondaryDescription: "Whether you're craving the rich flavors of Bengali cuisine, the aromatic spices of Indian dishes, or the comfort of international classics, Belly Full promises a feast for your senses. Join us for lunch or dinner, and let us fill not just your belly, but your heart.",
     establishedYear: "2022",
   },
 };

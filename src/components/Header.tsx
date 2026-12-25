@@ -16,6 +16,7 @@ const navLinks: NavLinkDef[] = [
   { name: "Reviews", hash: "testimonials" },
   { name: "Location", hash: "location" },
   { name: "FAQ", hash: "faq" },
+  { name: "Track Order", to: "/track-order" },
 ];
 
 const Header = () => {

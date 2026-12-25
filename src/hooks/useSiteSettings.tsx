@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { formatRange } from "@/hooks/useOpeningStatus";
 import {
   defaultSiteSettings,
   mergeSiteSettings,
@@ -74,7 +75,7 @@ export const useOpeningHours = () => {
     day: h.day_name,
     hours: h.is_closed
       ? "Closed"
-      : `${h.open_time || "N/A"} - ${h.close_time || "N/A"}`,
+      : formatRange(h.open_time, h.close_time),
     isClosed: h.is_closed,
   }));
 
