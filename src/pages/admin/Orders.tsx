@@ -142,11 +142,8 @@ const Orders = () => {
         body: {
           type: "order",
           action: status,
-          recipientEmail: order.user_email,
-          recipientName: order.user_name,
           details: {
             orderId: order.id,
-            amount: order.total_amount,
             rejectionReason: reason,
           },
         },
