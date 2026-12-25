@@ -37,7 +37,7 @@ export function installDomGuard(): void {
       if (child.parentNode) nativeRemoveChild.call(child.parentNode, child);
       return child;
     }
-    return nativeRemoveChild.call(this, child);
+    return nativeRemoveChild.call(this, child) as T;
   };
 
   const insertBefore: InsertBefore = function <T extends Node>(
@@ -47,9 +47,9 @@ export function installDomGuard(): void {
   ): T {
     if (referenceNode !== null && referenceNode.parentNode !== this) {
       // The anchor node moved away; appending keeps the new node in place.
-      return nativeAppendChild.call(this, newNode);
+      return nativeAppendChild.call(this, newNode) as T;
     }
-    return nativeInsertBefore.call(this, newNode, referenceNode);
+    return nativeInsertBefore.call(this, newNode, referenceNode) as T;
   };
 
   Node.prototype.removeChild = removeChild as unknown as typeof Node.prototype.removeChild;

@@ -101,7 +101,7 @@ const ProductDetails = () => {
     const { data, error } = await supabase
       .from('menu_items')
       .select('*')
-      .eq('id', id)
+      .eq('id', id ?? '')
       .single();
 
     if (error) {
@@ -116,7 +116,8 @@ const ProductDetails = () => {
     const { data, error } = await supabase
       .from('reviews')
       .select('*')
-      .eq('menu_item_id', id)
+      .eq('menu_item_id', id ?? '')
+      .eq('is_approved', true)
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -188,7 +189,7 @@ const ProductDetails = () => {
     const { error } = await supabase
       .from('reviews')
       .insert([{
-        menu_item_id: id,
+        menu_item_id: id ?? '',
         user_name: trimmedName,
         rating: reviewRating,
         comment: trimmedComment || null
@@ -197,7 +198,7 @@ const ProductDetails = () => {
     if (error) {
       toast({ title: "Error", description: "Failed to submit review", variant: "destructive" });
     } else {
-      toast({ title: "Thank you!", description: "Your review has been submitted" });
+      toast({ title: "Thank you!", description: "Your review is pending approval and will appear after admin review." });
       setReviewName("");
       setReviewRating(5);
       setReviewComment("");

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { WHATSAPP_NUMBER } from "@/lib/siteConfig";
 import { motion } from "framer-motion";
 import { ArrowLeft, CreditCard, CheckCircle, Copy, Plus, Minus, X, MapPin, Truck, Store, ShoppingBag } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -17,12 +18,12 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 
 const checkoutSchema = z.object({
-  fullName: z.string().min(2, "Name must be at least 2 characters"),
-  phone: z.string().min(11, "Enter a valid phone number").max(14),
-  email: z.string().email("Invalid email").optional().or(z.literal("")),
-  transactionId: z.string().optional(),
-  senderPhone: z.string().optional(),
-  deliveryAddress: z.string().optional(),
+  fullName: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
+  phone: z.string().trim().min(11, "Enter a valid phone number").max(14),
+  email: z.string().trim().max(254).email("Invalid email").optional().or(z.literal("")),
+  transactionId: z.string().trim().max(100).optional(),
+  senderPhone: z.string().trim().max(20).optional(),
+  deliveryAddress: z.string().trim().max(500, "Address is too long").optional(),
 });
 
 interface DeliverySettings {
@@ -33,6 +34,7 @@ interface DeliverySettings {
 }
 
 interface PlacedOrder {
+  orderId?: string;
   items: { id: string; name: string; price: number; quantity: number }[];
   subtotal: number;
   deliveryCharge: number;
@@ -55,7 +57,7 @@ const defaultDeliverySettings: DeliverySettings = {
 const Checkout = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { items, totalAmount, clearCart, updateQuantity, removeItem } = useCart();
+  const { items, totalAmount, clearCart, updateQuantity, removeItem, syncItems } = useCart();
   const { isOpen: isRestaurantOpen, isLoading: hoursLoading, nextOpeningLabel } = useOpeningStatus();
   const canOrder = hoursLoading || isRestaurantOpen;
   const closedNotice = nextOpeningLabel || "Ordering reopens with our next service.";
@@ -63,11 +65,12 @@ const Checkout = () => {
   const [paymentMethod, setPaymentMethod] = useState<'bkash' | 'nagad' | 'cod' | 'whatsapp' | null>(null);
   const [deliveryType, setDeliveryType] = useState<'pickup' | 'delivery'>('pickup');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [paymentSettings, setPaymentSettings] = useState({ 
-    bkash_number: "01308697630", 
-    nagad_number: "01308697630",
-    cod_enabled: true 
+  const [paymentSettings, setPaymentSettings] = useState({
+    bkash_number: "",
+    nagad_number: "",
+    cod_enabled: false
   });
+  const [paymentInfoLoaded, setPaymentInfoLoaded] = useState(false);
   const [deliverySettings, setDeliverySettings] = useState<DeliverySettings>(defaultDeliverySettings);
   const [isEditing, setIsEditing] = useState(false);
   const [orderSummary, setOrderSummary] = useState<PlacedOrder | null>(null);
@@ -91,6 +94,7 @@ const Checkout = () => {
       const { data: paymentData, error: paymentErr } = await supabase.functions.invoke('get-payment-info');
       if (!paymentErr && paymentData) {
         setPaymentSettings(prev => ({ ...prev, ...(paymentData as object) }));
+        setPaymentInfoLoaded(true);
       }
 
       const { data: deliveryData } = await supabase
@@ -106,6 +110,39 @@ const Checkout = () => {
     fetchSettings();
   }, []);
 
+  // Refresh cart name/price from the server once per cart composition so a
+  // stale localStorage price can never make the displayed total differ
+  // from what create_order charges. Unavailable items are removed.
+  const cartSignature = items.map(i => `${i.id}:${i.quantity}`).join('|');
+  useEffect(() => {
+    if (items.length === 0 || step === 'success') return;
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await supabase
+        .from('menu_items')
+        .select('id,name,price,image_url,is_active')
+        .in('id', items.map(i => i.id));
+      if (cancelled || error || !data) return;
+      const byId = new Map(data.map(m => [m.id, m]));
+      let changed = false;
+      const next = items.flatMap(i => {
+        const fresh = byId.get(i.id);
+        if (!fresh || fresh.is_active !== true) { changed = true; return []; }
+        if (Number(fresh.price) !== i.price || fresh.name !== i.name) changed = true;
+        return [{ ...i, name: fresh.name, price: Number(fresh.price), image_url: fresh.image_url ?? i.image_url }];
+      });
+      if (changed) {
+        syncItems(next);
+        toast({
+          title: "Cart updated",
+          description: "Some prices or items changed since you added them. Please review your order.",
+        });
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartSignature]);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
   };
@@ -116,8 +153,7 @@ const Checkout = () => {
     toast({ title: "Copied!", description: "Payment number copied to clipboard" });
   };
 
-  const WHATSAPP_NUMBER = "8801308697630";
-
+  
   const buildMessageFromOrder = (order: PlacedOrder) => {
     const orderLines = order.items.map((item, index) => {
       return `${index + 1}. ${item.name} × ${item.quantity} — ৳${(item.price * item.quantity).toFixed(0)}`;
@@ -129,6 +165,7 @@ const Checkout = () => {
       : "";
 
     return `Hello Belly Full! I'd like to place an order.\n\n` +
+      (order.orderId ? `*Order ID:* ${order.orderId}\n` : "") +
       `*Customer:* ${order.customerName}\n` +
       `*Phone:* ${order.phone}\n` +
       `*Order Type:* ${orderType}${addressBlock}\n\n` +
@@ -139,11 +176,12 @@ const Checkout = () => {
       `Please confirm my order. Thank you!`;
   };
 
-  const makeOrderSnapshot = (): PlacedOrder => ({
+  const makeOrderSnapshot = (orderId?: string, serverTotal?: number): PlacedOrder => ({
+    orderId,
     items: items.map(i => ({ id: i.id, name: i.name, price: i.price, quantity: i.quantity })),
     subtotal: totalAmount,
     deliveryCharge,
-    total: finalTotal,
+    total: serverTotal ?? finalTotal,
     deliveryType,
     address: formData.deliveryAddress,
     area: formData.deliveryArea,
@@ -206,12 +244,12 @@ const Checkout = () => {
 
       setIsSubmitting(true);
 
-      // Save order in the dashboard as COD so staff can track it
-      const { error } = await supabase.rpc('create_order', {
+      // Save order in the dashboard as WhatsApp so staff can track it
+      const { data: waData, error } = await supabase.rpc('create_order', {
         _user_name: formData.fullName,
         _user_phone: formData.phone,
         _user_email: formData.email || '',
-        _payment_method: 'cod',
+        _payment_method: 'whatsapp',
         _transaction_id: '',
         _sender_phone: '',
         _delivery_type: deliveryType,
@@ -229,13 +267,20 @@ const Checkout = () => {
           description = `Minimum order for delivery is ৳${deliverySettings.min_order_amount}.`;
         } else if (msg.includes('address_required')) {
           description = "Please enter your delivery address.";
+        } else if (msg.includes('restaurant_closed')) {
+          description = "We're closed right now. Please order during opening hours.";
+        } else if (msg.includes('cod_disabled')) {
+          description = "Cash on Delivery is currently unavailable. Please choose another payment method.";
+        } else if (msg.includes('rate_limited')) {
+          description = "Too many orders from this phone number. Please wait a while and try again.";
         }
         toast({ title: "Error", description, variant: "destructive" });
         setIsSubmitting(false);
         return;
       }
 
-      const snapshot = makeOrderSnapshot();
+      const waResult = waData as { order_id?: string; total_amount?: number } | null;
+      const snapshot = makeOrderSnapshot(waResult?.order_id, waResult?.total_amount);
       const message = buildMessageFromOrder(snapshot);
       const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
       setWhatsappUrl(url);
@@ -315,12 +360,12 @@ const Checkout = () => {
 
       // Server computes the authoritative total from menu_items prices
       // and enforces a unique transaction_id at the DB level.
-      const { error } = await supabase.rpc('create_order', {
+      const { data: orderData, error } = await supabase.rpc('create_order', {
         _user_name: formData.fullName,
         _user_phone: formData.phone,
         _user_email: formData.email || '',
         _payment_method: paymentMethod!,
-        _transaction_id: paymentMethod === 'cod' ? '' : formData.transactionId,
+        _transaction_id: paymentMethod === 'cod' ? '' : formData.transactionId.trim().toUpperCase(),
         _sender_phone: formData.senderPhone || '',
         _delivery_type: deliveryType,
         _delivery_address: deliveryType === 'delivery' ? formData.deliveryAddress : '',
@@ -339,15 +384,28 @@ const Checkout = () => {
           description = `Minimum order for delivery is ৳${deliverySettings.min_order_amount}.`;
         } else if (msg.includes('address_required')) {
           description = "Please enter your delivery address.";
+        } else if (msg.includes('restaurant_closed')) {
+          description = "We're closed right now. Please order during opening hours.";
+        } else if (msg.includes('cod_disabled')) {
+          description = "Cash on Delivery is currently unavailable. Please choose another payment method.";
+        } else if (msg.includes('rate_limited')) {
+          description = "Too many orders from this phone number. Please wait a while and try again.";
         } else if (msg.includes('transaction_id_required')) {
           description = "Please enter your transaction ID.";
+        } else if (msg.includes('invalid_transaction_id')) {
+          description = "That transaction ID does not look valid. Please check and try again.";
+        } else if (msg.includes('invalid_email')) {
+          description = "Please enter a valid email address.";
+        } else if (msg.includes('invalid_quantity') || msg.includes('cart_too_large')) {
+          description = "Your cart is too large. Maximum 20 of one item per order.";
         }
         toast({ title: "Error", description, variant: "destructive" });
         setIsSubmitting(false);
         return;
       }
 
-      setOrderSummary(makeOrderSnapshot());
+      const result = orderData as { order_id?: string; total_amount?: number } | null;
+      setOrderSummary(makeOrderSnapshot(result?.order_id, result?.total_amount));
       setStep('success');
       clearCart();
     } catch (error: any) {
@@ -625,7 +683,8 @@ const Checkout = () => {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <button
                   onClick={() => setPaymentMethod('bkash')}
-                  className={`p-4 rounded-xl border-2 transition-all flex flex-col items-center gap-2 ${
+                  disabled={!paymentSettings.bkash_number}
+                  className={`p-4 rounded-xl border-2 transition-all flex flex-col items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed ${
                     paymentMethod === 'bkash' ? 'border-pink-500 bg-pink-50 dark:bg-pink-950/30' : 'border-muted hover:border-pink-300'
                   }`}
                 >
@@ -634,7 +693,8 @@ const Checkout = () => {
                 </button>
                 <button
                   onClick={() => setPaymentMethod('nagad')}
-                  className={`p-4 rounded-xl border-2 transition-all flex flex-col items-center gap-2 ${
+                  disabled={!paymentSettings.nagad_number}
+                  className={`p-4 rounded-xl border-2 transition-all flex flex-col items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed ${
                     paymentMethod === 'nagad' ? 'border-orange-500 bg-orange-50 dark:bg-orange-950/30' : 'border-muted hover:border-orange-300'
                   }`}
                 >
@@ -665,6 +725,13 @@ const Checkout = () => {
               {paymentMethod === 'cod' && (
                 <p className="text-sm text-muted-foreground text-center">
                   Pay cash when your order arrives
+                </p>
+              )}
+              {!paymentSettings.bkash_number && !paymentSettings.nagad_number && (
+                <p className="text-sm text-center text-destructive bg-destructive/10 rounded-lg px-3 py-2">
+                  {paymentInfoLoaded
+                    ? "bKash/Nagad payment is currently unavailable. Please choose another payment method."
+                    : "Loading payment options… if bKash/Nagad stays unavailable, please choose another payment method."}
                 </p>
               )}
               {paymentMethod === 'whatsapp' && (

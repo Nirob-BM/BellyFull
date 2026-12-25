@@ -33,6 +33,16 @@ type Booking = {
   status: string;
   created_at: string;
 };
+type Stats = {
+  totalOrders: number; pendingOrders: number; totalReservations: number;
+  menu: number; messages: number; events: number; posts: number;
+  revenue: [number, number, number];
+  daily: { day: string; sales: number; reservations: number }[];
+  statusCounts: Record<string, number>;
+  best: { name: string; quantity: number }[];
+  categories: { name: string; count: number }[];
+  recentReservations: Booking[];
+};
 const statuses = [
   "pending",
   "approved",
@@ -67,15 +77,7 @@ const tooltipStyle = {
 };
 
 const Dashboard = () => {
-  const [data, setData] = useState<{
-    orders: Sale[];
-    bookings: Booking[];
-    menu: number;
-    messages: number;
-    events: number;
-    posts: number;
-    categories: { name: string; count: number }[];
-  } | null>(null);
+  const [data, setData] = useState<Stats | null>(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
@@ -90,7 +92,41 @@ const Dashboard = () => {
       }
       running = true;
       try {
-        // Explicit pagination avoids Supabase's default 1,000-row truncation.
+        // Preferred: server-side aggregates (correct beyond 1,000 orders).
+        const rpc = await (supabase as unknown as {
+          rpc: (name: string) => Promise<{ data: unknown; error: unknown }>;
+        }).rpc("get_admin_dashboard_stats");
+        if (!rpc.error && rpc.data && typeof rpc.data === "object") {
+          const r = rpc.data as Record<string, unknown>;
+          if (alive) {
+            setData({
+              totalOrders: Number(r.total_orders) || 0,
+              pendingOrders: Number(r.pending_orders) || 0,
+              totalReservations: Number(r.total_reservations) || 0,
+              menu: Number(r.active_menu_items) || 0,
+              messages: Number(r.unread_messages) || 0,
+              events: Number(r.active_events) || 0,
+              posts: Number(r.published_posts) || 0,
+              revenue: [Number(r.revenue_today) || 0, Number(r.revenue_7d) || 0, Number(r.revenue_30d) || 0],
+              daily: (Array.isArray(r.daily) ? r.daily : []).map((d) => { const row = d as Record<string, unknown>; return {
+                day: String(row.day).slice(5), sales: Number(row.sales) || 0,
+                reservations: Number(row.reservations) || 0,
+              }; }),
+              statusCounts: (r.status_counts as Record<string, number>) || {},
+              best: (Array.isArray(r.best_dishes) ? r.best_dishes : []).map((b) => { const row = b as Record<string, unknown>; return {
+                name: String(row.name), quantity: Number(row.quantity) || 0,
+              }; }),
+              categories: (Array.isArray(r.categories) ? r.categories : []).map((c) => { const row = c as Record<string, unknown>; return {
+                name: String(row.name), count: Number(row.count) || 0,
+              }; }),
+              recentReservations: Array.isArray(r.recent_reservations) ? (r.recent_reservations as Booking[]) : [],
+            });
+            setError(false);
+          }
+          return;
+        }
+        // Fallback (migration not applied yet): explicit pagination avoids
+        // Supabase's default 1,000-row truncation, so totals stay correct.
         const orders: Sale[] = [];
         const bookings: Booking[] = [];
         for (let start = 0; ; start += 1000) {
@@ -138,14 +174,48 @@ const Dashboard = () => {
           if (result.data.length < 1000) break;
         }
         if (alive) {
+          const today = dayKey(new Date());
+          const calendar = (offset: number) => {
+            const date = new Date(`${today}T00:00:00Z`);
+            date.setUTCDate(date.getUTCDate() - offset);
+            return date.toISOString().slice(0, 10);
+          };
+          const days = Array.from({ length: 7 }, (_, i) => calendar(6 - i));
+          const eligible = orders.filter((o) => o.order_status !== "rejected" && dayKey(o.created_at) <= today);
+          const revenueFor = (length: number) =>
+            eligible.filter((o) => dayKey(o.created_at) >= calendar(length - 1))
+              .reduce((sum, o) => sum + Number(o.total_amount), 0);
+          const dishes = new Map<string, { name: string; quantity: number }>();
+          eligible.forEach((order) => {
+            if (!Array.isArray(order.product_details)) return;
+            order.product_details.forEach((item) => {
+              if (!item || typeof item !== "object" || typeof item.name !== "string") return;
+              const quantity = Number(item.quantity);
+              if (!Number.isFinite(quantity) || quantity <= 0) return;
+              const key = String(item.id || item.name);
+              const previous = dishes.get(key);
+              dishes.set(key, { name: item.name, quantity: (previous?.quantity || 0) + quantity });
+            });
+          });
           setData({
-            orders,
-            bookings,
+            totalOrders: orders.length,
+            pendingOrders: orders.filter((o) => o.order_status === "pending").length,
+            totalReservations: bookings.length,
             menu: results[0].count || 0,
             messages: results[1].count || 0,
             events: results[2].count || 0,
             posts: results[3].count || 0,
+            revenue: [revenueFor(1), revenueFor(7), revenueFor(30)],
+            daily: days.map((day) => ({
+              day: day.slice(5),
+              sales: eligible.filter((o) => dayKey(o.created_at) === day)
+                .reduce((sum, o) => sum + Number(o.total_amount), 0),
+              reservations: bookings.filter((bk) => bk.date === day).length,
+            })),
+            statusCounts: Object.fromEntries(statuses.map((st) => [st, orders.filter((o) => o.order_status === st).length])),
+            best: [...dishes.values()].sort((x, y) => y.quantity - x.quantity).slice(0, 5),
             categories: [...categoryCounts].map(([name, count]) => ({ name, count })),
+            recentReservations: [...bookings].sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 5),
           });
           setError(false);
         }
@@ -200,46 +270,16 @@ const Dashboard = () => {
         Loading dashboard…
       </p>
     );
-  const today = dayKey(new Date());
-  const calendar = (offset: number) => {
-    const date = new Date(`${today}T00:00:00Z`);
-    date.setUTCDate(date.getUTCDate() - offset);
-    return date.toISOString().slice(0, 10);
-  };
-  const days = Array.from({ length: 7 }, (_, i) => calendar(6 - i));
-  const eligible = data.orders.filter((o) => o.order_status !== "rejected" && dayKey(o.created_at) <= today);
-  const revenue = (length: number) =>
-    eligible
-      .filter((o) => dayKey(o.created_at) >= calendar(length - 1))
-      .reduce((sum, o) => sum + Number(o.total_amount), 0);
-  const daily = days.map((day) => ({
-    day: day.slice(5),
-    sales: eligible
-      .filter((o) => dayKey(o.created_at) === day)
-      .reduce((sum, o) => sum + Number(o.total_amount), 0),
-    reservations: data.bookings.filter((b) => b.date === day).length,
-  }));
+  const daily = data.daily;
   const statusData = statuses.map((status) => ({
     name: status.replace(/_/g, " "),
-    value: data.orders.filter((o) => o.order_status === status).length,
+    value: data.statusCounts[status] || 0,
   }));
-  const dishes = new Map<string, { name: string; quantity: number }>();
-  eligible.forEach((order) => {
-    if (!Array.isArray(order.product_details)) return;
-    order.product_details.forEach((item) => {
-      if (!item || typeof item !== "object" || typeof item.name !== "string") return;
-      const quantity = Number(item.quantity);
-      if (!Number.isFinite(quantity) || quantity <= 0) return;
-      const key = String(item.id || item.name);
-      const previous = dishes.get(key);
-      dishes.set(key, { name: item.name, quantity: (previous?.quantity || 0) + quantity });
-    });
-  });
-  const best = [...dishes.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 5);
+  const best = data.best;
   const stats = [
-    ["Total Orders", data.orders.length],
-    ["Pending Orders", data.orders.filter((o) => o.order_status === "pending").length],
-    ["Total Reservations", data.bookings.length],
+    ["Total Orders", data.totalOrders],
+    ["Pending Orders", data.pendingOrders],
+    ["Total Reservations", data.totalReservations],
     ["Active Menu Items", data.menu],
     ["Unread Messages", data.messages],
     ["Published Posts", data.posts],
@@ -275,7 +315,7 @@ const Dashboard = () => {
               <CardTitle className="text-base">Revenue {n === 1 ? "today" : `last ${n} days`}</CardTitle>
               <CardDescription>Excluding rejected; includes pending</CardDescription>
             </CardHeader>
-            <CardContent className="text-2xl font-bold">{money(revenue(n))}</CardContent>
+            <CardContent className="text-2xl font-bold">{money(data.revenue[[1, 7, 30].indexOf(n)])}</CardContent>
           </Card>
         ))}
       </div>
@@ -385,10 +425,7 @@ const Dashboard = () => {
             <CardTitle className="text-lg">Recent reservations</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            {[...data.bookings]
-              .sort((a, b) => b.created_at.localeCompare(a.created_at))
-              .slice(0, 5)
-              .map((b) => (
+            {data.recentReservations.map((b) => (
                 <div key={b.id} className="flex flex-wrap justify-between gap-2 border-b pb-2">
                   <span>
                     {b.name} · {b.guests} guests

@@ -1,14 +1,10 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 
+import { sanitizeCart, clampCartQuantity, MAX_CART_ITEMS, type CartItem } from '@/lib/cart';
+
 const STORAGE_KEY = 'bellyfull_cart_v1';
 
-export interface CartItem {
-  id: string;
-  name: string;
-  price: number;
-  quantity: number;
-  image_url?: string;
-}
+export type { CartItem };
 
 interface CartContextType {
   items: CartItem[];
@@ -16,6 +12,8 @@ interface CartContextType {
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
   clearCart: () => void;
+  /** Replace items with server-verified name/price (checkout price refresh). */
+  syncItems: (items: CartItem[]) => void;
   totalItems: number;
   totalAmount: number;
 }
@@ -28,7 +26,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? (parsed as CartItem[]) : [];
+      return sanitizeCart(parsed);
     } catch {
       return [];
     }
@@ -43,14 +41,15 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   }, [items]);
 
   const addItem = (item: Omit<CartItem, 'quantity'>, quantity = 1) => {
-    const qty = Math.max(1, Math.floor(quantity));
+    const qty = clampCartQuantity(quantity);
     setItems(prev => {
       const existing = prev.find(i => i.id === item.id);
       if (existing) {
-        return prev.map(i => 
-          i.id === item.id ? { ...i, quantity: i.quantity + qty } : i
+        return prev.map(i =>
+          i.id === item.id ? { ...i, ...item, quantity: clampCartQuantity(i.quantity + qty) } : i
         );
       }
+      if (prev.length >= MAX_CART_ITEMS) return prev;
       return [...prev, { ...item, quantity: qty }];
     });
   };
@@ -64,12 +63,13 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
       removeItem(id);
       return;
     }
-    setItems(prev => prev.map(i => 
-      i.id === id ? { ...i, quantity } : i
+    setItems(prev => prev.map(i =>
+      i.id === id ? { ...i, quantity: clampCartQuantity(quantity) } : i
     ));
   };
 
   const clearCart = () => setItems([]);
+  const syncItems = (next: CartItem[]) => setItems(sanitizeCart(next));
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const totalAmount = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
@@ -81,6 +81,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
       removeItem,
       updateQuantity,
       clearCart,
+      syncItems,
       totalItems,
       totalAmount
     }}>

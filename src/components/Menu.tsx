@@ -3,7 +3,7 @@ import { motion, useInView } from "framer-motion";
 import { Flame, Leaf, Star, ShoppingBag, Loader2, Eye } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import ImageLightbox from "@/components/ImageLightbox";
-import DishDetailModal from "@/components/DishDetailModal";
+import DishDetailModal, { type DishDetail } from "@/components/DishDetailModal";
 import BlurImage from "@/components/ui/blur-image";
 import { Button } from "@/components/ui/button";
 import OrderDialog from "@/components/OrderDialog";
@@ -178,7 +178,7 @@ const Menu = () => {
     setIsDetailOpen(true);
   };
 
-  const handleDetailAddToCart = (item: MenuItem) => {
+  const handleDetailAddToCart = (item: DishDetail) => {
     if (!canOrder) {
       toast({
         title: "We're closed right now",

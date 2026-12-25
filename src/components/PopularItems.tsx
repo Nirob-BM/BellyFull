@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useRef, useState } from "react";
+import { fetchPopularMenuItems } from "@/lib/menu";
 import { motion } from "framer-motion";
 import { Star, Flame, Leaf, ShoppingBag, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -34,13 +35,7 @@ const PopularItems = forwardRef<HTMLElement>((_, forwardedRef) => {
 
   useEffect(() => {
     const fetchPopular = async () => {
-      const { data, error } = await supabase
-        .from("menu_items")
-        .select("id, name, description, price, category, image_url, is_popular, is_spicy, is_veg")
-        .eq("is_active", true)
-        .eq("is_popular", true)
-        .order("sort_order", { ascending: true })
-        .limit(12);
+      const { data, error } = await fetchPopularMenuItems(12);
 
       if (!error && data) setItems(data);
       setIsLoading(false);
@@ -99,7 +94,7 @@ const PopularItems = forwardRef<HTMLElement>((_, forwardedRef) => {
       id: item.id,
       name: item.name,
       price: item.price,
-      image_url: item.image_url,
+      image_url: item.image_url ?? undefined,
     });
     toast({ title: "Added to cart", description: `${item.name} added successfully` });
   };

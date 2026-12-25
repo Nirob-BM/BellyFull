@@ -1,73 +1,122 @@
-# Welcome to your Lovable project
+# BellyFull
 
-## Project info
+Single-restaurant website for **Belly Full**, a multicuisine restaurant & café
+in Kishoreganj, Bangladesh. Customers browse the menu, order food for pickup
+or home delivery (Cash on Delivery, bKash, Nagad, or WhatsApp), book a table,
+and leave reviews. Staff manage everything from a built-in admin panel.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+> Note: this is a single-restaurant site. It is not a multi-restaurant
+> marketplace and has no rider/customer accounts.
 
-## How can I edit this code?
+## Tech stack
 
-There are several ways of editing your application.
+- **Frontend:** Vite + React 18 + TypeScript (strict) + Tailwind CSS + shadcn/ui
+- **Backend:** Supabase — Postgres (with Row Level Security), Auth, Storage,
+  and Edge Functions
+- **Ordering:** server-side `create_order` RPC computes prices from the menu,
+  so customers cannot tamper with totals. Rate limits, opening-hours and
+  COD-enabled checks are enforced in the database, not only in the browser.
+- **PWA:** installable, with offline fallback page
 
-**Use Lovable**
+## Pages
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
+| Route | What |
+| --- | --- |
+| `/` | Home — hero, popular items, categories, about, testimonials, FAQ |
+| `/menu` | Full menu with categories |
+| `/product/:id` | Dish details + reviews |
+| `/checkout` | Cart checkout (COD / bKash / Nagad / WhatsApp) |
+| `/auth` | Admin sign-in |
+| `/69` | Admin panel (dashboard, orders, menu, categories, reservations, customers, contacts, opening hours, blog, events, media, settings, SEO) |
 
-Changes made via Lovable will be committed automatically to this repo.
+## Getting started
 
-**Use your preferred IDE**
+Requirements: Node.js 22+ and npm (the project's package manager —
+`package-lock.json` is the only lockfile).
 
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
+```bash
+npm ci --ignore-scripts --legacy-peer-deps
+cp .env.example .env   # fill in your Supabase project values
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+> `--legacy-peer-deps` is currently needed because a few packages have
+> outdated peer-dependency ranges. `--ignore-scripts` skips install hooks.
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+### Environment variables
 
-**Use GitHub Codespaces**
+Frontend (`.env`, never commit the real file):
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+```env
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=your-publishable-anon-key
+```
 
-## What technologies are used for this project?
+Supabase Edge Function secrets (set in the Supabase dashboard, not in code):
 
-This project is built with:
+- `RESEND_API_KEY` — for order/reservation notification emails
+- `EMAIL_FROM` — sender on a domain verified in Resend,
+  e.g. `Belly Full <orders@your-domain.com>`. Without it, email sending is
+  disabled (the Resend test sender does not deliver to customers).
+- `ALLOWED_ORIGIN` — optional; restricts Edge Function CORS to the site
+  origin, e.g. `https://bellyfull.lovable.app`
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+## Database setup
 
-## How can I deploy this project?
+SQL migrations live in `supabase/migrations/` and are applied in filename
+order in the Supabase SQL editor (or with the Supabase CLI). Always back up
+the database before applying a new migration, and confirm opening hours are
+set in the admin panel — orders are rejected while the restaurant is closed.
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+Edge Functions live in `supabase/functions/`:
 
-## Can I connect a custom domain to my Lovable project?
+- `get-payment-info` — returns the public bKash/Nagad numbers + COD status
+- `send-notification` — admin-only order/reservation emails via Resend
 
-Yes, you can!
+### Creating an admin
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+1. Create a user in Supabase Auth (Authentication → Users).
+2. Insert a row into `public.user_roles` with that user's id and role `admin`.
+3. Sign in at `/auth`, then open the admin panel at `/69`.
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+Payment numbers, delivery charge, minimum order and opening hours are managed
+in the admin panel (Settings / Opening Hours), not in code.
+
+## Scripts
+
+```bash
+npm run dev        # sitemap generation + Vite dev server
+npm run build      # typecheck (tsc -b) + production build
+npm run typecheck  # TypeScript only
+npm test           # smoke tests (node:test via tsx)
+npm run lint       # ESLint
+npm run preview    # preview the production build
+```
+
+CI (`.github/workflows/ci.yml`) runs install, typecheck, tests and build on
+every push and pull request.
+
+## Deployment
+
+The frontend is a static Vite build (`dist/`), deployable to Vercel, Netlify,
+Cloudflare Pages or similar. Set the `VITE_SUPABASE_*` environment variables
+in the hosting platform before deploying — the build does not read a
+committed `.env`. Database migrations and Edge Functions are deployed
+separately through Supabase.
+
+## Project structure
+
+```
+src/
+  components/   UI sections + shadcn/ui primitives (components/ui)
+  contexts/     Cart state (validated, capped, price-refreshed at checkout)
+  hooks/        Opening-hours status, toasts, etc.
+  integrations/ Supabase client + generated types
+  lib/          Pure helpers (cart sanitization, image URLs, …)
+  pages/        Routes, including pages/admin/*
+supabase/
+  migrations/   Database schema, RLS policies, RPCs
+  functions/    Edge Functions (payment info, email notifications)
+scripts/        Sitemap generation (runs before dev/build)
+tests/          Smoke tests
+```

@@ -1,7 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  // Set ALLOWED_ORIGIN in Edge Function secrets to restrict to the site domain.
+  "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") || "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
@@ -28,6 +29,7 @@ Deno.serve(async (req) => {
       nagad_number: value.nagad_number ?? "",
       bkash_type: value.bkash_type ?? "personal",
       nagad_type: value.nagad_type ?? "personal",
+      cod_enabled: value.cod_enabled ?? false,
     };
 
     return new Response(JSON.stringify(safe), {

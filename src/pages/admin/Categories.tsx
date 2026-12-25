@@ -312,7 +312,7 @@ const Categories = () => {
       name: category.name,
       description: category.description || '',
       icon_url: isPresetIcon ? '' : (category.icon_url || ''),
-      icon_name: isPresetIcon ? category.icon_url.replace('preset:', '') : '',
+      icon_name: isPresetIcon ? (category.icon_url ?? '').replace('preset:', '') : '',
       is_visible: category.is_visible,
     });
     setIconTab(isPresetIcon ? 'preset' : (category.icon_url ? 'upload' : 'preset'));

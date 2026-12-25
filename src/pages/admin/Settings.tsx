@@ -77,9 +77,9 @@ const defaultDesign: DesignSettings = {
 };
 
 const defaultPayment: PaymentSettings = {
-  bkash_number: '01308697630',
-  nagad_number: '01308697630',
-  cod_enabled: true,
+  bkash_number: '',
+  nagad_number: '',
+  cod_enabled: false,
 };
 
 const defaultDelivery: DeliverySettings = {
@@ -135,13 +135,13 @@ const Settings = () => {
     if (existing) {
       const result = await supabase
         .from('site_settings')
-        .update({ value: value as unknown as import('@/integrations/supabase/types').Json, updated_at: new Date().toISOString() })
+        .update({ value: value as unknown as NonNullable<import('@/integrations/supabase/types').Json>, updated_at: new Date().toISOString() })
         .eq('key', key);
       error = result.error;
     } else {
       const result = await supabase
         .from('site_settings')
-        .insert([{ key, value: value as unknown as import('@/integrations/supabase/types').Json }]);
+        .insert([{ key, value: value as unknown as NonNullable<import('@/integrations/supabase/types').Json> }]);
       error = result.error;
     }
 

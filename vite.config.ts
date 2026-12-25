@@ -45,7 +45,17 @@ export default defineConfig(({ mode }) => ({
             },
           },
           {
-            urlPattern: /\.(?:js|css|woff2?|png|jpg|jpeg|svg|webp|ico)$/,
+            // App code: revalidate in background so deploys take effect fast.
+            urlPattern: /\.(?:js|css)$/,
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "app-code-cache",
+              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 },
+            },
+          },
+          {
+            // Images/fonts are content-stable: long cache is fine.
+            urlPattern: /\.(?:woff2?|png|jpg|jpeg|svg|webp|ico)$/,
             handler: "CacheFirst",
             options: {
               cacheName: "asset-cache",

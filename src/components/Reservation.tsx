@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { RESTAURANT_PHONE_DISPLAY, RESTAURANT_PHONE_TEL } from "@/lib/siteConfig";
 import { motion, useInView } from "framer-motion";
 import { Calendar, Clock, Users, Phone, User, Mail, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -277,8 +278,8 @@ const Reservation = () => {
 
                 <p className="text-center text-sm text-muted-foreground">
                   Or call us directly at{" "}
-                  <a href="tel:+8801863339695" className="text-secondary font-medium hover:underline">
-                    01863-339695
+                  <a href={`tel:${RESTAURANT_PHONE_TEL}`} className="text-secondary font-medium hover:underline">
+                    {RESTAURANT_PHONE_DISPLAY}
                   </a>
                 </p>
               </div>

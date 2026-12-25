@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { RESTAURANT_EMAIL, RESTAURANT_PHONE_TEL } from "@/lib/siteConfig";
 import { motion, useInView } from "framer-motion";
 import {
   Accordion,
@@ -94,14 +95,14 @@ const FAQ = () => {
             <p className="text-muted-foreground">
               Still have questions?{" "}
               <a 
-                href="tel:+8801863339695" 
+                href={`tel:${RESTAURANT_PHONE_TEL}`} 
                 className="text-secondary font-semibold hover:underline"
               >
                 Give us a call
               </a>{" "}
               or{" "}
               <a 
-                href="mailto:bellyfull2022@gmail.com" 
+                href={`mailto:${RESTAURANT_EMAIL}`} 
                 className="text-secondary font-semibold hover:underline"
               >
                 send us an email

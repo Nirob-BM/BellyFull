@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { fetchActiveMenuCategories } from "@/lib/menu";
 import { motion, useInView } from "framer-motion";
 import { Link } from "react-router-dom";
 import { 
@@ -49,10 +50,7 @@ const CategoryShowcase = () => {
         .select('*')
         .eq('is_visible', true)
         .order('sort_order', { ascending: true }),
-      supabase
-        .from('menu_items')
-        .select('category')
-        .eq('is_active', true)
+      fetchActiveMenuCategories()
     ]);
 
     if (categoriesResult.error) {

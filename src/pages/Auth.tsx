@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
 import { z } from 'zod';
 import { Helmet } from 'react-helmet-async';
+import { supabase } from '@/integrations/supabase/client';
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -19,16 +20,44 @@ const Auth = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isRecovery, setIsRecovery] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+
+  useEffect(() => {
+    if (window.location.hash.includes('type=recovery')) setIsRecovery(true);
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setIsRecovery(true);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const handleForgotPassword = async () => {
+    if (!formData.email) { setErrors({ email: 'Enter your email first, then tap Forgot password' }); return; }
+    const { error } = await supabase.auth.resetPasswordForEmail(formData.email, {
+      redirectTo: `${window.location.origin}/auth`,
+    });
+    toast(error
+      ? { title: 'Could not send reset email', description: 'Please try again later.', variant: 'destructive' }
+      : { title: 'Reset email sent', description: 'Check your inbox for the password reset link.' });
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 8) { toast({ title: 'Password too short', description: 'Use at least 8 characters.', variant: 'destructive' }); return; }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) toast({ title: 'Reset failed', description: 'The link may have expired. Request a new one.', variant: 'destructive' });
+    else { toast({ title: 'Password updated', description: 'You can now sign in.' }); setIsRecovery(false); navigate('/69'); }
+  };
 
   const { signIn, user } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (user) {
+    if (user && !isRecovery) {
       navigate('/69');
     }
-  }, [user, navigate]);
+  }, [user, navigate, isRecovery]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -147,7 +176,18 @@ const Auth = () => {
             >
               {isSubmitting ? 'Please wait...' : 'Sign In'}
             </Button>
+            <button type="button" onClick={handleForgotPassword} className="w-full text-sm text-secondary hover:underline">
+              Forgot password?
+            </button>
           </form>
+          {isRecovery && (
+            <form onSubmit={handleResetPassword} className="space-y-4 mt-6">
+              <p className="text-sm text-muted-foreground">Set a new password for your admin account.</p>
+              <Input type="password" placeholder="New password (min 8 characters)" aria-label="New password"
+                value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="h-12" autoComplete="new-password" />
+              <Button type="submit" size="lg" className="w-full h-12">Update password</Button>
+            </form>
+          )}
 
           <div className="mt-6 text-center">
             <p className="text-xs text-muted-foreground">

@@ -604,7 +604,7 @@ const Orders = () => {
         title="Delete order?"
         description="This permanently deletes the order and cannot be undone."
         loading={isUpdating}
-        onConfirm={() => orderToDelete && deleteOrder(orderToDelete.id)}
+        onConfirm={() => { if (orderToDelete) void deleteOrder(orderToDelete.id); }}
       />
     </div>
   );
