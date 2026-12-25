@@ -11,6 +11,8 @@ import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import MenuThumb from '@/components/admin/MenuThumb';
+import { sanitizeImageUrl } from '@/lib/imageUrl';
 
 interface MenuItem {
   id: string;
@@ -411,26 +413,24 @@ const MenuManager = () => {
               key={item.id}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
+              transition={{ delay: Math.min(index, 8) * 0.05 }}
             >
               <Card className={!item.is_active ? 'opacity-60' : ''}>
                 <CardContent className="p-4">
                   <div className="flex gap-4">
-                    {(item.image_url || (item.images && item.images.length > 0)) && (
-                      <div className="relative">
-                        <img
-                          src={item.image_url || item.images?.[0]}
-                          alt={item.name}
-                          className="w-20 h-20 object-cover rounded-lg"
-            loading="lazy"
-            decoding="async"/>
+                    <div className="relative">
+                        <MenuThumb
+                          urls={[item.image_url, ...(item.images ?? [])]}
+                          name={item.name}
+                          showCaption
+                          className="w-20 h-20"
+                        />
                         {item.images && item.images.length > 1 && (
                           <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-xs px-1.5 py-0.5 rounded-full">
                             +{item.images.length - 1}
                           </span>
                         )}
-                      </div>
-                    )}
+                    </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="font-semibold text-foreground truncate">{item.name}</h3>
@@ -579,7 +579,8 @@ const MenuManager = () => {
               {formData.image_url && (
                 <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
                   <img
-                    src={formData.image_url}
+                    src={sanitizeImageUrl(formData.image_url) ?? '/placeholder.svg'}
+                    onError={(e) => { e.currentTarget.src = '/placeholder.svg'; }}
                     alt="Primary"
                     className="w-16 h-16 object-cover rounded-lg border-2 border-primary"
             loading="lazy"
@@ -618,7 +619,8 @@ const MenuManager = () => {
                         }`}
                       >
                         <img
-                          src={img}
+                          src={sanitizeImageUrl(img) ?? '/placeholder.svg'}
+                          onError={(e) => { e.currentTarget.src = '/placeholder.svg'; }}
                           alt={`Gallery ${index + 1}`}
                           className={`w-full aspect-square object-cover rounded-lg border-2 transition-colors ${
                             img === formData.image_url ? 'border-primary' : 'border-transparent hover:border-muted-foreground/30'

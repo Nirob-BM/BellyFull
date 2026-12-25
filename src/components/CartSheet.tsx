@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { sanitizeImageUrl } from "@/lib/imageUrl";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { ShoppingCart } from "lucide-react";
@@ -48,9 +49,9 @@ const CartSheet = () => {
             <div className="overflow-y-auto space-y-3 pb-4 max-h-[30vh]">
               {items.map((item) => (
                 <div key={item.id} className="flex gap-3 bg-muted/50 rounded-xl p-3">
-                  {item.image_url && !item.image_url.startsWith("/src/") && (
+                  {sanitizeImageUrl(item.image_url) && (
                     <img
-                      src={item.image_url}
+                      src={sanitizeImageUrl(item.image_url) ?? undefined}
                       alt={item.name}
                       className="w-12 h-12 object-cover rounded-lg"
                       loading="lazy"

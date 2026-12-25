@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import MenuThumb from "@/components/admin/MenuThumb";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -745,13 +746,7 @@ const Dashboard = () => {
               <ol className="divide-y">
                 {best.map((dish, i) => (
                   <li key={`${dish.name}-${i}`} className="flex items-center gap-3 py-2.5">
-                    {dish.image_url ? (
-                      <img src={dish.image_url} alt="" loading="lazy" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
-                    ) : (
-                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                        <UtensilsCrossed className="h-5 w-5" aria-hidden />
-                      </span>
-                    )}
+                    <MenuThumb urls={[dish.image_url]} name={dish.name} className="h-11 w-11" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{dish.name}</span>
                       <span className="block text-xs text-muted-foreground">

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { generateSlug } from '@/lib/slug';
 import { motion } from 'framer-motion';
 import { 
   Plus, Pencil, Trash2, Eye, EyeOff, GripVertical, Folder, Upload, X, Loader2,
@@ -126,12 +127,6 @@ const Categories = () => {
     setIsLoading(false);
   };
 
-  const generateSlug = (name: string) => {
-    return name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-  };
 
   const handleIconUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
