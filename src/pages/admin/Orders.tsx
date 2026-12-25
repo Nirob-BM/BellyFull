@@ -127,7 +127,6 @@ const Orders = () => {
     const channel = supabase
       .channel("orders-realtime")
       .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, (payload) => {
-        console.log("Order change:", payload);
         fetchOrders();
       })
       .subscribe();
@@ -608,7 +607,7 @@ const Orders = () => {
         title="Delete order?"
         description="This permanently deletes the order and cannot be undone."
         loading={isUpdating}
-        onConfirm={() => orderToDelete && deleteOrder(orderToDelete.id)}
+        onConfirm={() => { if (orderToDelete) void deleteOrder(orderToDelete.id); }}
       />
     </div>
   );
