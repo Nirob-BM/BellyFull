@@ -7,6 +7,33 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const ALLOWED_TYPES: Record<string, number> = {
+  'image/jpeg': MAX_IMAGE_BYTES,
+  'image/png': MAX_IMAGE_BYTES,
+  'image/webp': MAX_IMAGE_BYTES,
+  'image/gif': MAX_IMAGE_BYTES,
+  'image/avif': MAX_IMAGE_BYTES,
+  'image/svg+xml': MAX_IMAGE_BYTES,
+  'video/mp4': MAX_VIDEO_BYTES,
+  'video/webm': MAX_VIDEO_BYTES,
+  'video/quicktime': MAX_VIDEO_BYTES,
+  'application/pdf': MAX_IMAGE_BYTES,
+  'application/msword': MAX_IMAGE_BYTES,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': MAX_IMAGE_BYTES,
+};
+
+const validateUpload = (file: File): string | null => {
+  const limit = ALLOWED_TYPES[file.type];
+  if (!limit) return `${file.name}: file type not allowed (${file.type || 'unknown'})`;
+  if (file.size === 0) return `${file.name}: file is empty`;
+  if (file.size > limit) {
+    return `${file.name}: too large (max ${Math.round(limit / (1024 * 1024))} MB)`;
+  }
+  return null;
+};
+
 interface MediaItem {
   id: string;
   name: string;
@@ -55,7 +82,12 @@ const Media = () => {
     const failures: string[] = [];
 
     for (const file of files) {
-      const fileExt = file.name.split('.').pop();
+      const validationError = validateUpload(file);
+      if (validationError) {
+        failures.push(validationError);
+        continue;
+      }
+      const fileExt = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
       const filePath = `uploads/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
 
       const { error: uploadError } = await supabase.storage
@@ -154,7 +186,7 @@ const Media = () => {
             ref={fileInputRef}
             type="file"
             multiple
-            accept="image/*,video/*,.pdf,.doc,.docx"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/svg+xml,video/mp4,video/webm,video/quicktime,.pdf,.doc,.docx"
             onChange={handleUpload}
             className="hidden"
           />
