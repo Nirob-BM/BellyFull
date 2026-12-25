@@ -60,6 +60,11 @@ const navItems = [
     label: "Contact Submissions",
   },
   {
+    path: "/69/reviews",
+    icon: MessageSquare,
+    label: "Reviews",
+  },
+  {
     path: "/69/hours",
     icon: Clock,
     label: "Opening Hours",
