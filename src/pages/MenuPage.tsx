@@ -131,6 +131,7 @@ const MenuPage = () => {
   const [detailItem, setDetailItem] = useState<MenuItem | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [dietFilters, setDietFilters] = useState({ veg: false, mildOnly: false, popular: false });
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [excludedAllergens, setExcludedAllergens] = useState<string[]>([]);
   const { toast } = useToast();
   const { addItem } = useCart();
@@ -495,7 +496,7 @@ const MenuPage = () => {
         <button
           onClick={(e) => handleViewImage(item, e)}
           aria-label={`View full image of ${item.name}`}
-          className="absolute top-3 right-3 sm:top-4 sm:right-4 p-1.5 sm:p-2 rounded-full bg-card/90 backdrop-blur-sm text-foreground hover:bg-secondary hover:text-secondary-foreground hover:scale-110 focus-visible:scale-110 focus-visible:bg-secondary focus-visible:text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary transition-all duration-200 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 shadow-lg"
+          className="absolute top-2 right-2 sm:top-4 sm:right-4 flex h-11 w-11 items-center justify-center rounded-full bg-card/90 backdrop-blur-sm text-foreground hover:bg-secondary hover:text-secondary-foreground hover:scale-110 focus-visible:scale-110 focus-visible:bg-secondary focus-visible:text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary transition-all duration-200 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 shadow-lg"
           title="View full image"
         >
           <Eye className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -525,17 +526,17 @@ const MenuPage = () => {
 
         {/* Price Badge */}
         <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4">
-          <span className="inline-block px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg bg-card/95 backdrop-blur-sm font-display text-base sm:text-lg font-bold text-secondary">
+          <span className="inline-block px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg bg-card/95 backdrop-blur-sm font-display text-base sm:text-lg font-bold text-gold-text">
             ৳{item.price}
           </span>
         </div>
       </div>
 
       {/* Content */}
-      <div className="p-4 sm:p-5 lg:p-6">
+      <div className="min-w-0 p-3 sm:p-5 lg:p-6">
         <div className="flex items-start justify-between gap-2 sm:gap-4 mb-2">
-          <h3 className="font-display text-base sm:text-lg lg:text-xl font-semibold text-foreground group-hover:text-secondary group-focus-within:text-secondary transition-colors duration-300 line-clamp-1">
-            {item.name}
+          <h3 className="min-w-0 font-display text-base sm:text-lg lg:text-xl font-semibold text-foreground group-hover:text-gold-text group-focus-within:text-gold-text transition-colors duration-300 line-clamp-2">
+            <Link to={`/product/${item.id}`} className="break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">{item.name}</Link>
           </h3>
           <span className="hidden sm:inline text-xs text-muted-foreground bg-muted px-2 py-1 rounded shrink-0">
             {item.category}
@@ -547,7 +548,7 @@ const MenuPage = () => {
         <Button
           onClick={() => handleItemClick(item)} disabled={!canOrder} aria-disabled={!canOrder} title={!canOrder ? closedReason : undefined}
           size="sm"
-          className="w-full bg-primary hover:bg-primary/90 text-primary-foreground sm:text-sm transition-all duration-200 hover:shadow-lg hover:shadow-primary/25 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
+          className="h-auto min-h-11 w-full whitespace-normal py-2 leading-tight bg-primary hover:bg-primary/90 text-primary-foreground sm:text-sm transition-all duration-200 hover:shadow-lg hover:shadow-primary/25 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
         >
           <ShoppingBag className="h-4 w-4 mr-2" />
           {canOrder ? "Order Now" : "Closed — ordering unavailable"}
@@ -589,7 +590,7 @@ const MenuPage = () => {
       <ComingSoonBanner />
       
       
-      <main className="pt-24 pb-16">
+      <main className="pt-24 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-16">
         <div className="container">
 
           {/* Page Header */}
@@ -597,13 +598,13 @@ const MenuPage = () => {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
-            className="text-center max-w-2xl mx-auto mb-12"
+            className="text-center max-w-2xl mx-auto mb-6 sm:mb-10"
           >
             <span className="inline-block px-4 py-1.5 rounded-full bg-secondary/20 text-secondary-foreground text-sm font-medium mb-4">
               Full Menu
             </span>
-            <h1 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-4">
-              Explore Our <span className="text-secondary">Complete Menu</span>
+            <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-bold text-foreground mb-4">
+              Explore Our <span className="text-gold-text">Complete Menu</span>
             </h1>
             <p className="text-muted-foreground text-lg">
               Browse through all our delicious dishes and find your favorites
@@ -626,15 +627,17 @@ const MenuPage = () => {
                 aria-label="Search menu dishes"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 bg-card border-border"
+                className="h-11 pl-10 bg-card border-border"
               />
             </div>
             
             {/* Sort Dropdown */}
-            <Select value={sortBy} onValueChange={(value: any) => setSortBy(value)}>
-              <SelectTrigger className="w-full sm:w-[180px] bg-card border-border">
-                <ArrowUpDown className="h-4 w-4 mr-2 text-muted-foreground" />
-                <SelectValue placeholder="Sort by" />
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <label htmlFor="menu-sort" className="shrink-0 text-sm font-medium text-foreground">Sort by</label>
+              <Select value={sortBy} onValueChange={(value) => setSortBy(value as typeof sortBy)}>
+              <SelectTrigger id="menu-sort" className="min-h-11 w-full bg-card border-border sm:w-[170px]">
+                <ArrowUpDown className="h-4 w-4 mr-2 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <SelectValue placeholder="Default" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="default">Default</SelectItem>
@@ -642,7 +645,8 @@ const MenuPage = () => {
                 <SelectItem value="price_high">Price: High to Low</SelectItem>
                 <SelectItem value="newest">Newest First</SelectItem>
               </SelectContent>
-            </Select>
+              </Select>
+            </div>
           </motion.div>
 
           {/* Filters — preferences and allergen exclusions in one tidy panel */}
@@ -652,7 +656,17 @@ const MenuPage = () => {
             transition={{ delay: 0.18, duration: 0.6 }}
             className="mx-auto mb-6 w-full max-w-3xl"
           >
-            <div className="rounded-2xl border border-border bg-card/70 p-3 shadow-elegant sm:p-4">
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              aria-controls="menu-filters-panel"
+              className="mb-2 flex min-h-11 w-full items-center justify-between rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
+            >
+              <span className="inline-flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> Filters{hasActiveFilters ? " (active)" : ""}</span>
+              <span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
+            </button>
+            <div id="menu-filters-panel" className={`${filtersOpen ? "block" : "hidden"} rounded-2xl border border-border bg-card/70 p-3 shadow-elegant sm:block sm:p-4`}>
               {/* Preferences */}
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                 <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:w-32 sm:justify-end sm:text-xs">
@@ -667,8 +681,8 @@ const MenuPage = () => {
                     aria-pressed={dietFilters.veg}
                     className={
                       dietFilters.veg
-                        ? "text-primary-foreground"
-                        : "bg-background text-muted-foreground hover:text-foreground"
+                        ? "min-h-11 text-primary-foreground"
+                        : "min-h-11 bg-background text-muted-foreground hover:text-foreground"
                     }
                   >
                     <Leaf className="mr-1 h-3.5 w-3.5" /> Vegetarian
@@ -680,8 +694,8 @@ const MenuPage = () => {
                     aria-pressed={dietFilters.mildOnly}
                     className={
                       dietFilters.mildOnly
-                        ? "text-primary-foreground"
-                        : "bg-background text-muted-foreground hover:text-foreground"
+                        ? "min-h-11 text-primary-foreground"
+                        : "min-h-11 bg-background text-muted-foreground hover:text-foreground"
                     }
                   >
                     <Flame className="mr-1 h-3.5 w-3.5" /> Mild Only
@@ -693,8 +707,8 @@ const MenuPage = () => {
                     aria-pressed={dietFilters.popular}
                     className={
                       dietFilters.popular
-                        ? "text-primary-foreground"
-                        : "bg-background text-muted-foreground hover:text-foreground"
+                        ? "min-h-11 text-primary-foreground"
+                        : "min-h-11 bg-background text-muted-foreground hover:text-foreground"
                     }
                   >
                     <Star className="mr-1 h-3.5 w-3.5" /> Popular
@@ -723,7 +737,7 @@ const MenuPage = () => {
                             key={allergen}
                             onClick={() => toggleAllergenExclusion(allergen)}
                             aria-pressed={active}
-                            className={`inline-flex items-center gap-1 min-h-10 rounded-full border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            className={`inline-flex items-center gap-1 min-h-11 rounded-full border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                               active
                                 ? "border-destructive bg-destructive text-destructive-foreground"
                                 : "border-border bg-background text-muted-foreground hover:border-destructive/50 hover:text-foreground"
@@ -753,7 +767,7 @@ const MenuPage = () => {
                 {hasActiveFilters && (
                   <button
                     onClick={clearFilters}
-                    className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <X className="h-3 w-3" /> Clear filters
                   </button>
@@ -767,7 +781,7 @@ const MenuPage = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.6 }}
-            className="sticky top-16 sm:top-20 z-30 -mx-4 px-4 py-2.5 sm:py-3 mb-8 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-b border-border/50"
+            className="sticky top-14 sm:top-[3.75rem] z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 py-2 sm:py-2.5 mb-6 sm:mb-8 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-b border-border/50"
           >
             <div
               className="mx-auto flex max-w-3xl gap-2 overflow-x-auto scrollbar-none sm:justify-center sm:gap-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -828,7 +842,7 @@ const MenuPage = () => {
           {/* Loading State — skeleton grid mirrors final layout */}
           {isLoading && (
             <div
-              className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-8"
+              className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-8"
               role="status"
               aria-label="Loading menu items"
             >
@@ -867,7 +881,7 @@ const MenuPage = () => {
           {!isLoading && searchQuery && filteredAndSortedItems.length > 0 && (
             <>
               <h2 className="sr-only">Search Results</h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-8">
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-8">
                 {filteredAndSortedItems.map((item, index) => renderMenuCard(item, index))}
               </div>
             </>
@@ -882,7 +896,7 @@ const MenuPage = () => {
                   data-category={category.name}
                   ref={(el) => { sectionRefs.current[category.name] = el; }}
                   aria-labelledby={`menu-section-${category.id}`}
-                  className="scroll-mt-40"
+                  className="scroll-mt-36 sm:scroll-mt-40"
                 >
                   <div className="flex items-center gap-3 mb-6">
                     {category.icon_url && (
@@ -891,7 +905,7 @@ const MenuPage = () => {
                           const iconName = category.icon_url.replace('preset:', '');
                           const IconComponent = presetIconMap[iconName] || UtensilsCrossed;
                           return (
-                            <span className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-secondary/15 text-secondary">
+                            <span className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-secondary/15 text-gold-text">
                               <IconComponent className="w-5 h-5" />
                             </span>
                           );
@@ -917,7 +931,7 @@ const MenuPage = () => {
                     </span>
                     <div className="flex-1 h-px bg-border" aria-hidden="true" />
                   </div>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-8">
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-8">
                     {items.map((item, index) => renderMenuCard(item, index))}
                   </div>
                 </section>

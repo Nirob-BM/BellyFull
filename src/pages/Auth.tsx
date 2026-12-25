@@ -175,7 +175,7 @@ const Auth = () => {
             >
               {isSubmitting ? 'Please wait...' : 'Sign In'}
             </Button>
-            <button type="button" onClick={handleForgotPassword} className="w-full text-sm text-secondary hover:underline">
+            <button type="button" onClick={handleForgotPassword} className="w-full text-sm text-gold-text hover:underline">
               Forgot password?
             </button>
           </form>
@@ -195,7 +195,7 @@ const Auth = () => {
           </div>
 
           <div className="mt-4 text-center">
-            <a href="/" className="inline-flex min-h-11 items-center px-3 text-sm text-secondary hover:underline">
+            <a href="/" className="inline-flex min-h-11 items-center px-3 text-sm text-gold-text hover:underline">
               ← Back to website
             </a>
           </div>

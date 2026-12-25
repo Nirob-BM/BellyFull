@@ -74,7 +74,7 @@ const BlogPost = () => {
             </div>
           ) : (
             <article className="mx-auto max-w-3xl">
-              <Link to="/blog" className="mb-6 inline-flex items-center gap-1 font-semibold text-primary hover:text-secondary">
+              <Link to="/blog" className="mb-6 inline-flex items-center gap-1 font-semibold text-primary hover:text-gold-text">
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to blog
               </Link>
               <h1 className="mb-3 font-display text-4xl font-bold text-foreground md:text-5xl">{post.title}</h1>
