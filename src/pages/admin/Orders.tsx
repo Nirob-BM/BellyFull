@@ -44,6 +44,11 @@ import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { exportOrdersToCSV, exportOrdersToPDF, exportOrdersToJSON } from "@/lib/exportOrders";
 import { escapeIlikeTerm } from "@/lib/adminValidation";
 import { nextOrderStatus, type OrderStatus } from "@/lib/orderWorkflow";
+import { ToastAction } from "@/components/ui/toast";
+import {
+  runActiveQuery, softDeleteRow, restoreRow, withDeletedFilter,
+  SOFT_DELETE_SQL_HINT, type SoftDeleteClient,
+} from "@/lib/softDelete";
 
 const PAGE_SIZE = 25;
 const EXPORT_CAP = 1000;
@@ -103,16 +108,18 @@ const Orders = () => {
   const [totalCount, setTotalCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
 
   // Search/filter run on the server, so they cover every order — not just
   // the 25 rows on the current page.
   const buildQuery = useCallback(
-    (withCount: boolean) => {
+    (withCount: boolean, deletedMode: "active" | "deleted" | null) => {
       let query = supabase
         .from("orders")
         .select("*", withCount ? { count: "exact" } : undefined)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false });
+      if (deletedMode) query = withDeletedFilter(query, deletedMode);
       if (statusFilter === "active") {
         query = query.not("order_status", "in", '("delivered","rejected")');
       } else if (statusFilter !== "all") {
@@ -132,8 +139,13 @@ const Orders = () => {
   const fetchOrders = useCallback(async () => {
     setIsLoading(true);
     const [{ data, error, count }, pending] = await Promise.all([
-      buildQuery(true).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1),
-      supabase.from("orders").select("id", { count: "exact", head: true }).eq("order_status", "pending"),
+      runActiveQuery((apply) =>
+        buildQuery(true, apply ? (showDeleted ? "deleted" : "active") : null)
+          .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1)),
+      runActiveQuery((apply) => {
+        const q = supabase.from("orders").select("id", { count: "exact", head: true }).eq("order_status", "pending");
+        return apply ? withDeletedFilter(q, "active") : q;
+      }),
     ]);
 
     if (error) {
@@ -151,7 +163,7 @@ const Orders = () => {
     setIsLoading(false);
     // toast identity changes every render; including it would refetch in a loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buildQuery, page]);
+  }, [buildQuery, page, showDeleted]);
 
   // Topbar search / bell land here with ?q= / ?status= — apply them.
   const paramQ = searchParams.get("q");
@@ -192,7 +204,8 @@ const Orders = () => {
   // just the visible page.
   const exportMatching = async (kind: "csv" | "pdf" | "json") => {
     setIsExporting(true);
-    const { data, error } = await buildQuery(false).range(0, EXPORT_CAP - 1);
+    const { data, error } = await runActiveQuery((apply) =>
+      buildQuery(false, apply ? "active" : null).range(0, EXPORT_CAP - 1));
     setIsExporting(false);
     if (error || !data) {
       toast({ title: "Export failed", description: "Could not load orders for export", variant: "destructive" });
@@ -274,19 +287,38 @@ const Orders = () => {
     toast({ title: "Copied!", description: `${label} copied to clipboard` });
   };
 
+  const restoreOrder = async (orderId: string) => {
+    const { ok } = await restoreRow(supabase as unknown as SoftDeleteClient, "orders", orderId);
+    toast(ok
+      ? { title: "Order restored" }
+      : { title: "Restore failed", variant: "destructive" });
+    if (ok) void fetchOrders();
+  };
+
   const deleteOrder = async (orderId: string) => {
     setIsUpdating(true);
-    const { error } = await supabase.from("orders").delete().eq("id", orderId);
-
-    if (error) {
-      toast({ title: "Error", description: "Failed to delete order", variant: "destructive" });
-    } else {
-      toast({ title: "Order Deleted", description: "Order has been permanently deleted" });
-      setShowDeleteDialog(false);
-      void fetchOrders();
-      setOrderToDelete(null);
-    }
+    const outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, "orders", orderId);
     setIsUpdating(false);
+    if (!outcome.ok) {
+      toast({ title: "Error", description: "Failed to delete order", variant: "destructive" });
+      return;
+    }
+    setShowDeleteDialog(false);
+    setOrderToDelete(null);
+    void fetchOrders();
+    if (outcome.mode === "soft") {
+      toast({
+        title: "Order deleted",
+        description: "Moved to Deleted — you can restore it anytime.",
+        action: (
+          <ToastAction altText="Undo delete" onClick={() => void restoreOrder(orderId)}>
+            Undo
+          </ToastAction>
+        ),
+      });
+    } else {
+      toast({ title: "Order permanently deleted", description: SOFT_DELETE_SQL_HINT, variant: "destructive" });
+    }
   };
 
   const getStatusBadge = (status: string) => {
@@ -328,7 +360,15 @@ const Orders = () => {
           </h1>
           <p className="text-muted-foreground">Manage customer orders</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant={showDeleted ? "default" : "outline"}
+            aria-pressed={showDeleted}
+            onClick={() => { setShowDeleted(!showDeleted); setPage(0); }}
+          >
+            <Trash2 className="w-4 h-4 mr-2" />
+            {showDeleted ? "Showing Deleted" : "Deleted"}
+          </Button>
           <Button variant="outline" onClick={fetchOrders} disabled={isLoading}>
             <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
             Refresh
@@ -518,19 +558,26 @@ const Orders = () => {
                       </Button>
                     </>
                   )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                    onClick={() => {
-                      setOrderToDelete(order);
-                      setShowDeleteDialog(true);
-                    }}
-                    disabled={isUpdating}
-                  >
-                    <Trash2 className="w-4 h-4 mr-1" />
-                    Delete
-                  </Button>
+                  {showDeleted ? (
+                    <Button size="sm" variant="outline" disabled={isUpdating}
+                      onClick={() => void restoreOrder(order.id)}>
+                      Restore
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                      onClick={() => {
+                        setOrderToDelete(order);
+                        setShowDeleteDialog(true);
+                      }}
+                      disabled={isUpdating}
+                    >
+                      <Trash2 className="w-4 h-4 mr-1" />
+                      Delete
+                    </Button>
+                  )}
                 </div>
               </motion.div>
             ))}
@@ -679,8 +726,8 @@ const Orders = () => {
         title={orderToDelete ? `Delete ${orderToDelete.user_name}'s order?` : "Delete order?"}
         description={
           orderToDelete
-            ? `This permanently deletes the ৳${orderToDelete.total_amount} ${orderToDelete.order_status} order from ${orderToDelete.user_name} (${orderToDelete.user_phone}) and cannot be undone. The financial record will be gone.`
-            : "This permanently deletes the order and cannot be undone."
+            ? `This moves the ৳${orderToDelete.total_amount} ${orderToDelete.order_status} order from ${orderToDelete.user_name} (${orderToDelete.user_phone}) to Deleted. It leaves lists, dashboard, customers and exports, and can be restored from the Deleted view.`
+            : "This moves the order to Deleted; it can be restored from the Deleted view."
         }
         loading={isUpdating}
         onConfirm={() => { if (orderToDelete) void deleteOrder(orderToDelete.id); }}

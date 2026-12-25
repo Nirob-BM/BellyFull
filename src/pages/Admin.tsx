@@ -29,6 +29,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useOpeningStatus } from "@/hooks/useOpeningStatus";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
+import { runActiveQuery, withDeletedFilter } from "@/lib/softDelete";
 import { Helmet } from "react-helmet-async";
 
 type NavItem = {
@@ -113,10 +114,15 @@ const Admin = () => {
 
   // Real pending counts for the sidebar / bottom-nav badges.
   const loadBadges = useCallback(async () => {
+    const countActive = (table: "orders" | "reservations" | "contact_submissions", col: string, val: string | boolean) =>
+      runActiveQuery((apply) => {
+        const q = supabase.from(table).select("id", { count: "exact", head: true }).eq(col, val as never);
+        return apply ? withDeletedFilter(q, "active") : q;
+      });
     const [orders, reservations, contacts] = await Promise.all([
-      supabase.from("orders").select("id", { count: "exact", head: true }).eq("order_status", "pending"),
-      supabase.from("reservations").select("id", { count: "exact", head: true }).eq("status", "pending"),
-      supabase.from("contact_submissions").select("id", { count: "exact", head: true }).eq("is_read", false),
+      countActive("orders", "order_status", "pending"),
+      countActive("reservations", "status", "pending"),
+      countActive("contact_submissions", "is_read", false),
     ]);
     setBadges((prev) => ({
       orders: orders.error ? prev.orders : orders.count || 0,
