@@ -4,6 +4,8 @@
 
 type UpdateHandler = (updateSW: (reload?: boolean) => Promise<void>) => void;
 
+import { shouldBlockForUpdate, UPDATE_CHECK_INTERVAL_MS } from "./updateState";
+
 const SW_PATH = "/sw.js";
 
 function isPreviewOrDevHost(): boolean {
@@ -54,6 +56,8 @@ export async function registerPWA(onNeedRefresh: UpdateHandler) {
 
     let prompted = false;
     const showPrompt = () => {
+      // First install (no controller yet) must never block a new visitor.
+      if (!shouldBlockForUpdate(!!navigator.serviceWorker.controller)) return;
       if (prompted) return;
       prompted = true;
       const updateSW = async (reload = true) => {
@@ -84,7 +88,7 @@ export async function registerPWA(onNeedRefresh: UpdateHandler) {
       showPrompt();
     }
 
-    // Check for updates when the tab regains focus and once an hour.
+    // Check on load, when the tab regains focus, back online, and every 15 minutes.
     const checkForUpdate = () => {
       registration?.update().catch(() => {
         /* offline or transient failure */
@@ -94,7 +98,8 @@ export async function registerPWA(onNeedRefresh: UpdateHandler) {
       if (document.visibilityState === "visible") checkForUpdate();
     });
     window.addEventListener("online", checkForUpdate);
-    window.setInterval(checkForUpdate, 60 * 60 * 1000);
+    window.setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);
+    checkForUpdate();
   } catch (err) {
     console.warn("[pwa] registration failed", err);
   }
