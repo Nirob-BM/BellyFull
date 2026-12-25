@@ -120,7 +120,7 @@ const Events = () => {
     <div className="min-w-0 space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-display text-3xl font-bold">Events</h1>
+          <h1 className="font-display text-3xl font-bold">Events <span className="ml-2 align-middle rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-muted-foreground">{events.length}</span></h1>
           <p className="text-muted-foreground">Manage events and announcements</p>
         </div>
         <Button className="h-10 self-start sm:self-auto" onClick={openAddDialog}>

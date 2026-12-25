@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Package,
@@ -102,8 +103,9 @@ const Orders = () => {
   const [hasNext, setHasNext] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [searchParams] = useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") || "");
+  const [statusFilter, setStatusFilter] = useState<string>(() => searchParams.get("status") || "all");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -163,6 +165,14 @@ const Orders = () => {
     // toast identity changes every render; including it would refetch in a loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildQuery, page]);
+
+  // Topbar search / bell land here with ?q= / ?status= — apply them.
+  const paramQ = searchParams.get("q");
+  const paramStatus = searchParams.get("status");
+  useEffect(() => {
+    if (paramQ !== null) setSearchQuery(paramQ);
+    if (paramStatus !== null) { setStatusFilter(paramStatus); setPage(0); }
+  }, [paramQ, paramStatus]);
 
   // Debounce typing, then search from the first page.
   useEffect(() => {
@@ -320,12 +330,13 @@ const Orders = () => {
   const filteredOrders = orders;
 
   return (
-    <div className="p-4 md:p-6 space-y-6 [&_button]:min-h-10">
+    <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Package className="w-6 h-6" />
             Orders
+            <span className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-muted-foreground">{totalCount}</span>
             {pendingCount > 0 && <Badge className="bg-warning/15 text-warning">{pendingCount} pending</Badge>}
           </h1>
           <p className="text-muted-foreground">Manage customer orders</p>
@@ -368,13 +379,15 @@ const Orders = () => {
 
       {/* Filters */}
       <div className="flex flex-col gap-4">
-        <div className="relative w-full max-w-xl">
+        <div className="relative w-full">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
+            type="search"
+            aria-label="Search orders by name, phone, or transaction ID"
             placeholder="Search by name, phone, or transaction ID..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10 w-full"
+            className="pl-10 w-full h-11"
           />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -461,7 +474,9 @@ const Orders = () => {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-10 w-10"
+                      className="h-11 w-11"
+                      aria-label="Copy transaction ID"
+                      title="Copy transaction ID"
                       onClick={() => copyToClipboard(order.transaction_id, "Transaction ID")}
                     >
                       <Copy className="w-3 h-3" />
@@ -570,7 +585,9 @@ const Orders = () => {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-10 w-10"
+                    className="h-11 w-11"
+                    aria-label="Copy transaction ID"
+                    title="Copy transaction ID"
                     onClick={() => copyToClipboard(selectedOrder.transaction_id, "Transaction ID")}
                   >
                     <Copy className="w-3 h-3" />

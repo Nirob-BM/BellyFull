@@ -155,7 +155,7 @@ const Reservations = () => {
   return (
     <div className="min-w-0 space-y-6">
       <div>
-        <h1 className="font-display text-3xl font-bold text-foreground">Reservations</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Reservations <span className="ml-2 align-middle rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-muted-foreground">{reservations.length}</span></h1>
         <p className="text-muted-foreground">Manage table reservations</p>
       </div>
 
@@ -163,6 +163,7 @@ const Reservations = () => {
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
+            aria-label="Search reservations by name, email, or phone"
             placeholder="Search by name, email, or phone..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

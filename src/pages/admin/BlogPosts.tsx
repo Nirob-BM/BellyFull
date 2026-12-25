@@ -193,7 +193,7 @@ const BlogPosts = () => {
     <div className="min-w-0 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold text-foreground">Blog Posts</h1>
+          <h1 className="font-display text-3xl font-bold text-foreground">Blog Posts <span className="ml-2 align-middle rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-muted-foreground">{posts.length}</span></h1>
           <p className="text-muted-foreground">Create and manage blog posts</p>
         </div>
         <Button onClick={openAddDialog} className="bg-primary text-primary-foreground">
@@ -205,7 +205,8 @@ const BlogPosts = () => {
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder="Search posts..."
+          aria-label="Search blog posts"
+            placeholder="Search posts..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="pl-9"
