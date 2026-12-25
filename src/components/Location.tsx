@@ -27,7 +27,7 @@ const Location = () => {
       : nextOpeningLabel || "Check back for our next service.";
 
   return (
-    <section id="location" className="py-24 bg-background" ref={ref}>
+    <section id="location" className="scroll-mt-24 py-16 md:py-24 sm:scroll-mt-28 bg-background" ref={ref}>
       <div className="container">
         {/* Section Header */}
         <motion.div
@@ -40,7 +40,7 @@ const Location = () => {
             Find Us
           </span>
           <h2 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-4">
-            Visit <span className="text-secondary">{settings.general.restaurantName}</span>
+            Visit <span className="text-gold-text">{settings.general.restaurantName}</span>
           </h2>
           <p className="text-muted-foreground text-lg">
             Located in the heart of Kishoreganj, we're easy to find and ready to welcome you
@@ -79,7 +79,7 @@ const Location = () => {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-2">
               <div className="flex items-center gap-2.5 md:gap-3 mr-auto min-w-0">
                 <div className="w-9 h-9 md:w-10 md:h-10 rounded-xl bg-secondary/20 flex items-center justify-center flex-shrink-0">
-                  <Clock className="h-4 w-4 md:h-5 md:w-5 text-secondary" />
+                  <Clock className="h-4 w-4 md:h-5 md:w-5 text-gold-text" />
                 </div>
                 <h3 className="font-display text-base sm:text-lg lg:text-xl font-semibold text-foreground whitespace-nowrap">
                   Opening Hours
@@ -107,22 +107,7 @@ const Location = () => {
               {hoursLoading ? (
                 <li className="py-3 text-sm text-muted-foreground">Loading hours…</li>
               ) : hours.length === 0 ? (
-                <>
-                  <li className="flex items-center justify-between gap-3 py-2">
-                    <span className="text-sm md:text-base text-foreground font-medium">
-                      Saturday – Thursday
-                    </span>
-                    <span className="text-sm md:text-base text-secondary font-semibold tabular-nums">
-                      11:00 AM – 11:00 PM
-                    </span>
-                  </li>
-                  <li className="flex items-center justify-between gap-3 py-2">
-                    <span className="text-sm md:text-base text-foreground font-medium">Friday</span>
-                    <span className="text-sm md:text-base text-secondary font-semibold tabular-nums">
-                      3:00 PM – 11:00 PM
-                    </span>
-                  </li>
-                </>
+                <li className="py-3 text-sm text-muted-foreground">Hours unavailable right now — please call us.</li>
               ) : (
                 hours.map((h) => {
                   const isToday = h.day_of_week === todayIndex;
@@ -140,7 +125,7 @@ const Location = () => {
                       >
                         {h.day_name}
                         {isToday && (
-                          <span className="text-xs font-medium text-secondary">Today</span>
+                          <span className="text-xs font-medium text-gold-text">Today</span>
                         )}
                       </span>
                       <span
@@ -221,14 +206,14 @@ const Location = () => {
                 <div className="space-y-2">
                   <a 
                     href={`tel:+88${settings.general.phone.replace(/[^0-9]/g, '')}`}
-                    className="flex items-center gap-2 text-sm md:text-base text-muted-foreground hover:text-secondary transition-colors"
+                    className="flex items-center gap-2 text-sm md:text-base text-muted-foreground hover:text-gold-text transition-colors"
                   >
                     <Phone className="h-4 w-4 flex-shrink-0" />
                     {settings.general.phone}
                   </a>
                   <a 
                     href={`mailto:${settings.general.email}`}
-                    className="flex items-center gap-2 text-sm md:text-base text-muted-foreground hover:text-secondary transition-colors break-all"
+                    className="flex items-center gap-2 text-sm md:text-base text-muted-foreground hover:text-gold-text transition-colors break-all"
                   >
                     <Mail className="h-4 w-4 flex-shrink-0" />
                     {settings.general.email}

@@ -46,7 +46,7 @@ export class ErrorBoundary extends Component<Props, State> {
       <div className="min-h-screen flex items-center justify-center bg-background px-4 py-10">
         <div className="w-full max-w-md text-center bg-card border border-border rounded-2xl p-6 sm:p-8 shadow-elegant">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-secondary/20 flex items-center justify-center mb-5">
-            <RefreshCw className="h-7 w-7 text-secondary" aria-hidden="true" />
+            <RefreshCw className="h-7 w-7 text-gold-text" aria-hidden="true" />
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-foreground mb-3">
             Let&#39;s get you back to the menu

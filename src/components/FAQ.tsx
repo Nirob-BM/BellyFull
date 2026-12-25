@@ -40,7 +40,7 @@ const FAQ = () => {
   const isInView = useInView(ref, { once: true, margin: "-100px" });
 
   return (
-    <section id="faq" className="py-24 bg-gradient-warm" ref={ref}>
+    <section id="faq" className="scroll-mt-24 py-16 md:py-24 sm:scroll-mt-28 bg-gradient-warm" ref={ref}>
       <div className="container">
         <div className="max-w-3xl mx-auto">
           {/* Section Header */}
@@ -54,7 +54,7 @@ const FAQ = () => {
               FAQ
             </span>
             <h2 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-4">
-              Frequently Asked <span className="text-secondary">Questions</span>
+              Frequently Asked <span className="text-gold-text">Questions</span>
             </h2>
             <p className="text-muted-foreground text-lg">
               Everything you need to know about dining at Belly Full
@@ -74,7 +74,7 @@ const FAQ = () => {
                   value={`item-${index}`}
                   className="bg-card rounded-xl border border-border shadow-elegant px-6 data-[state=open]:shadow-elegant-md transition-all"
                 >
-                  <AccordionTrigger className="text-left font-semibold text-foreground hover:text-secondary py-5 hover:no-underline">
+                  <AccordionTrigger className="text-left font-semibold text-foreground hover:text-gold-text py-5 hover:no-underline">
                     {faq.question}
                   </AccordionTrigger>
                   <AccordionContent className="text-muted-foreground pb-5 leading-relaxed">
@@ -96,14 +96,14 @@ const FAQ = () => {
               Still have questions?{" "}
               <a 
                 href={`tel:${RESTAURANT_PHONE_TEL}`} 
-                className="text-secondary font-semibold hover:underline"
+                className="text-gold-text font-semibold hover:underline"
               >
                 Give us a call
               </a>{" "}
               or{" "}
               <a 
                 href={`mailto:${RESTAURANT_EMAIL}`} 
-                className="text-secondary font-semibold hover:underline"
+                className="text-gold-text font-semibold hover:underline"
               >
                 send us an email
               </a>

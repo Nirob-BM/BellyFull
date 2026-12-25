@@ -93,7 +93,7 @@ const Reservation = () => {
   const today = new Date().toISOString().split("T")[0];
 
   return (
-    <section id="reservation" className="py-24 bg-primary relative overflow-hidden" ref={ref}>
+    <section id="reservation" className="scroll-mt-24 py-16 md:py-24 sm:scroll-mt-28 bg-primary relative overflow-hidden" ref={ref}>
       {/* Decorative Elements */}
       <div className="absolute inset-0 overflow-hidden">
         <div className="absolute top-0 left-0 w-96 h-96 bg-secondary/10 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2" />
@@ -101,7 +101,7 @@ const Reservation = () => {
       </div>
 
       <div className="container relative z-10">
-        <div className="grid lg:grid-cols-2 gap-16 items-center">
+        <div className="grid min-w-0 lg:grid-cols-2 gap-10 lg:gap-16 items-center">
           {/* Content Side */}
           <motion.div
             initial={{ opacity: 0, x: -50 }}
@@ -149,121 +149,71 @@ const Reservation = () => {
           >
             <form 
               onSubmit={handleSubmit}
-              className="bg-card rounded-2xl p-8 shadow-elegant-lg"
+              className="min-w-0 bg-card rounded-2xl p-5 sm:p-8 shadow-elegant-lg"
             >
               <h3 className="font-display text-2xl font-semibold text-foreground mb-6">
                 Make a Reservation
               </h3>
               
-              <div className="grid gap-5">
-                {/* Name */}
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                  <Input
-                    type="text"
-                    name="name"
-                    placeholder="Your Name"
-                    aria-label="Your full name"
-                    value={formData.name}
-                    onChange={handleChange}
-                    required
-                    maxLength={100}
-                    className="pl-10 h-12"
-                  />
-                </div>
-
-                {/* Phone & Email */}
-                <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid min-w-0 gap-4">
+                <div className="min-w-0 space-y-1.5">
+                  <label htmlFor="reservation-name" className="block text-sm font-medium text-foreground">Your name</label>
                   <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                    <Input
-                      type="tel"
-                      name="phone"
-                      placeholder="Phone Number"
-                      aria-label="Phone number"
-                      value={formData.phone}
-                      onChange={handleChange}
-                      required
-                      maxLength={20}
-                      className="pl-10 h-12"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                    <Input
-                      type="email"
-                      name="email"
-                      placeholder="Email Address"
-                      aria-label="Email address"
-                      value={formData.email}
-                      onChange={handleChange}
-                      required
-                      maxLength={255}
-                      className="pl-10 h-12"
-                    />
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                    <Input id="reservation-name" type="text" name="name" autoComplete="name" placeholder="Your Name" value={formData.name} onChange={handleChange} required maxLength={100} className="pl-10 h-12" />
                   </div>
                 </div>
-
-                {/* Date & Time */}
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div className="relative">
-                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                    <Input
-                      type="date"
-                      name="date"
-                      aria-label="Reservation date"
-                      value={formData.date}
-                      onChange={handleChange}
-                      required
-                      min={today}
-                      className="pl-10 h-12"
-                    />
+                <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                  <div className="min-w-0 space-y-1.5">
+                    <label htmlFor="reservation-phone" className="block text-sm font-medium text-foreground">Phone number</label>
+                    <div className="relative">
+                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                      <Input id="reservation-phone" type="tel" name="phone" autoComplete="tel" placeholder="Phone Number" value={formData.phone} onChange={handleChange} required maxLength={20} className="pl-10 h-12" />
+                    </div>
                   </div>
-                  <div className="relative">
-                    <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                    <Input
-                      type="time"
-                      name="time"
-                      aria-label="Reservation time"
-                      value={formData.time}
-                      onChange={handleChange}
-                      required
-                      className="pl-10 h-12"
-                    />
+                  <div className="min-w-0 space-y-1.5">
+                    <label htmlFor="reservation-email" className="block text-sm font-medium text-foreground">Email address</label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                      <Input id="reservation-email" type="email" name="email" autoComplete="email" placeholder="Email Address" value={formData.email} onChange={handleChange} required maxLength={255} className="pl-10 h-12" />
+                    </div>
                   </div>
                 </div>
-
-                {/* Guests */}
-                <div className="relative">
-                  <Users className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                  <select
-                    name="guests"
-                    aria-label="Number of guests"
-                    value={formData.guests}
-                    onChange={handleChange}
-                    required
-                    className="w-full h-12 pl-10 pr-4 rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  >
-                    <option value="">Number of Guests</option>
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                      <option key={num} value={num}>{num} {num === 1 ? 'Guest' : 'Guests'}</option>
-                    ))}
-                    <option value="10+">More than 10</option>
-                  </select>
+                <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                  <div className="min-w-0 space-y-1.5">
+                    <label htmlFor="reservation-date" className="block text-sm font-medium text-foreground">Date</label>
+                    <div className="relative">
+                      <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                      <Input id="reservation-date" type="date" name="date" value={formData.date} onChange={handleChange} required min={today} className="min-w-0 pl-10 pr-2 h-12" />
+                    </div>
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <label htmlFor="reservation-time" className="block text-sm font-medium text-foreground">Time</label>
+                    <div className="relative">
+                      <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                      <Input id="reservation-time" type="time" name="time" value={formData.time} onChange={handleChange} required className="min-w-0 pl-10 pr-2 h-12" />
+                    </div>
+                  </div>
                 </div>
-
-                {/* Special Requests */}
-                <div className="relative">
-                  <MessageSquare className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
-                  <Textarea
-                    name="special_requests"
-                    placeholder="Special requests (optional)"
-                    aria-label="Special requests"
-                    value={formData.special_requests}
-                    onChange={handleChange}
-                    maxLength={500}
-                    className="pl-10 min-h-[80px] resize-none"
-                  />
+                <div className="min-w-0 space-y-1.5">
+                  <label htmlFor="reservation-guests" className="block text-sm font-medium text-foreground">Number of guests</label>
+                  <div className="relative">
+                    <Users className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                    <select id="reservation-guests" name="guests" value={formData.guests} onChange={handleChange} required className="w-full min-w-0 h-12 pl-10 pr-4 rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+                      <option value="">Select guests</option>
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                        <option key={num} value={num}>{num} {num === 1 ? 'Guest' : 'Guests'}</option>
+                      ))}
+                      <option value="10+">More than 10</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="min-w-0 space-y-1.5">
+                  <label htmlFor="reservation-requests" className="block text-sm font-medium text-foreground">Special requests <span className="font-normal text-muted-foreground">(optional)</span></label>
+                  <div className="relative">
+                    <MessageSquare className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                    <Textarea id="reservation-requests" name="special_requests" placeholder="Anything we should know?" value={formData.special_requests} onChange={handleChange} maxLength={500} className="pl-10 min-h-[80px] resize-none" />
+                  </div>
                 </div>
 
                 {/* Submit Button */}
@@ -278,7 +228,7 @@ const Reservation = () => {
 
                 <p className="text-center text-sm text-muted-foreground">
                   Or call us directly at{" "}
-                  <a href={`tel:${RESTAURANT_PHONE_TEL}`} className="text-secondary font-medium hover:underline">
+                  <a href={`tel:${RESTAURANT_PHONE_TEL}`} className="inline-flex min-h-11 items-center text-gold-text font-semibold hover:underline">
                     {RESTAURANT_PHONE_DISPLAY}
                   </a>
                 </p>

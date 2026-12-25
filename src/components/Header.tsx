@@ -157,7 +157,7 @@ const Header = () => {
         <Link
           to="/"
           aria-label="Belly Full home"
-          className="flex min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 focus-visible:ring-offset-transparent sm:gap-3"
+          className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 focus-visible:ring-offset-transparent sm:gap-3"
           onClick={(e) => {
             e.preventDefault();
             goToTop();
@@ -252,7 +252,7 @@ const Header = () => {
           aria-expanded={isMobileMenuOpen}
           aria-controls="mobile-navigation"
           onClick={() => setIsMobileMenuOpen((v) => !v)}
-          className={`lg:hidden -mr-2 shrink-0 ${
+          className={`lg:hidden -mr-2 h-11 w-11 shrink-0 ${
             isTransparent ? "text-primary-foreground hover:bg-card/15 hover:text-primary-foreground" : "text-primary hover:bg-muted"
           }`}
         >

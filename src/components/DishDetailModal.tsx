@@ -3,6 +3,9 @@ import { Button } from "@/components/ui/button";
 import BlurImage from "@/components/ui/blur-image";
 import { Flame, Leaf, Star, Clock, ShoppingBag, AlertTriangle, ChefHat } from "lucide-react";
 import { resolveImageUrl } from "@/lib/imageUrl";
+import { Link } from "react-router-dom";
+import ShareDishButton from "@/components/ShareDishButton";
+import { dishSharePath } from "@/lib/dishShare";
 
 export interface DishDetail {
   id: string;
@@ -40,8 +43,8 @@ const DishDetailModal = ({ item, open, onOpenChange, fallbackImage, onAddToCart 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto p-0 gap-0">
-        <div className="relative h-56 sm:h-64 w-full bg-muted">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90dvh] overflow-y-auto overscroll-contain p-0 gap-0 [&>button]:rounded-full [&>button]:bg-card/95 [&>button]:text-foreground [&>button]:opacity-100 [&>button]:shadow-lg">
+        <div className="relative h-44 sm:h-64 w-full bg-muted">
           <BlurImage
             src={resolveImageUrl(item.image_url, fallbackImage)}
             fallbackSrc={fallbackImage}
@@ -64,7 +67,7 @@ const DishDetailModal = ({ item, open, onOpenChange, fallbackImage, onAddToCart 
           </div>
         </div>
 
-        <div className="p-5 sm:p-6 space-y-5">
+        <div className="min-w-0 p-4 sm:p-6 space-y-5">
           <DialogHeader className="space-y-1 text-left">
             <DialogTitle className="font-display text-2xl">{item.name}</DialogTitle>
             <p className="text-xs text-muted-foreground">{item.category}</p>
@@ -105,7 +108,7 @@ const DishDetailModal = ({ item, open, onOpenChange, fallbackImage, onAddToCart 
           {hasIngredients && (
             <div>
               <h4 className="flex items-center gap-1.5 text-sm font-semibold text-foreground mb-2">
-                <ChefHat className="h-4 w-4 text-secondary" /> Ingredients
+                <ChefHat className="h-4 w-4 text-gold-text" /> Ingredients
               </h4>
               <div className="flex flex-wrap gap-1.5">
                 {item.ingredients!.map((ing) => (
@@ -130,12 +133,18 @@ const DishDetailModal = ({ item, open, onOpenChange, fallbackImage, onAddToCart 
           )}
 
           <div className="flex items-center justify-between gap-4 pt-2 border-t border-border">
-            <span className="font-display text-2xl font-bold text-secondary">৳{item.price}</span>
+            <span className="font-display text-2xl font-bold text-gold-text">৳{item.price}</span>
             <Button
               onClick={() => onAddToCart(item)}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground active:scale-[0.98]"
+              className="min-h-11 bg-primary hover:bg-primary/90 text-primary-foreground active:scale-[0.98]"
             >
               <ShoppingBag className="h-4 w-4 mr-2" /> Add to Order
+            </Button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <ShareDishButton itemId={item.id} itemName={item.name} className="w-full" />
+            <Button asChild variant="ghost" className="min-h-11 w-full text-gold-text">
+              <Link to={dishSharePath(item.id)}>View dish page</Link>
             </Button>
           </div>
         </div>

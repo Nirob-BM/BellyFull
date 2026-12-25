@@ -36,9 +36,10 @@ const WhatsAppButton = () => {
 
   return (
     <div
-      className={`fixed right-3 sm:right-4 md:right-6 z-50 flex flex-col items-end gap-2 sm:gap-3 transition-all duration-300 pr-[env(safe-area-inset-right)] ${
-        hasCart ? "bottom-20 sm:bottom-24" : "bottom-4 sm:bottom-6"
-      }`}
+      style={{ bottom: hasCart
+        ? "calc(5.5rem + env(safe-area-inset-bottom))"
+        : "calc(1rem + env(safe-area-inset-bottom))" }}
+      className="fixed right-3 sm:right-4 md:right-6 z-50 flex flex-col items-end gap-2 sm:gap-3 transition-all duration-300 pr-[env(safe-area-inset-right)]"
     >
       <AnimatePresence>
         {isOpen && (
@@ -55,9 +56,9 @@ const WhatsAppButton = () => {
               <button
                 key={opt.label}
                 onClick={() => handleOption(opt.message)}
-                className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-foreground hover:bg-accent transition-colors"
+                className="flex min-h-11 items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <opt.icon className="h-4 w-4 text-secondary shrink-0" />
+                <opt.icon className="h-4 w-4 text-gold-text shrink-0" />
                 {opt.label}
               </button>
             ))}
@@ -68,8 +69,8 @@ const WhatsAppButton = () => {
       <motion.button
         whileTap={{ scale: 0.9 }}
         onClick={() => setIsOpen(!isOpen)}
-        className="h-12 w-12 sm:h-14 sm:w-14 md:h-16 md:w-16 rounded-full bg-[#25D366] text-white shadow-lg flex items-center justify-center hover:brightness-110 transition-all"
-        aria-label="WhatsApp"
+        className="h-12 w-12 sm:h-14 sm:w-14 md:h-16 md:w-16 rounded-full bg-[#128C4B] text-white shadow-lg flex items-center justify-center hover:brightness-110 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        aria-label="Chat on WhatsApp" aria-expanded={isOpen}
       >
         {isOpen ? (
           <X className="h-5 w-5 sm:h-6 sm:w-6" />

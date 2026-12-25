@@ -262,7 +262,7 @@ const Menu = () => {
   };
 
   return (
-    <section id="menu" className="py-24 bg-background" ref={ref}>
+    <section id="menu" className="scroll-mt-24 py-16 md:py-24 sm:scroll-mt-28 bg-background" ref={ref}>
       <div className="container">
         {/* Section Header */}
         <motion.div
@@ -275,7 +275,7 @@ const Menu = () => {
             Featured Items
           </span>
           <h2 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-4">
-            Discover Our <span className="text-secondary">Signature Dishes</span>
+            Discover Our <span className="text-gold-text">Signature Dishes</span>
           </h2>
           <p className="text-muted-foreground text-lg">
             A taste of our most popular and newly added dishes
@@ -309,9 +309,13 @@ const Menu = () => {
                 className="group bg-card rounded-2xl overflow-hidden shadow-elegant border border-border hover:shadow-elegant-lg transition-all duration-300"
               >
                 {/* Image - Click to go to product details */}
-                <div 
-                  className="relative aspect-[4/3] overflow-hidden bg-muted cursor-pointer"
+                <div
+                  className="relative aspect-[4/3] overflow-hidden bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => handleImageClick(item)}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`View details of ${item.name}`}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleImageClick(item); } }}
                 >
                   <BlurImage
                     src={resolveImageUrl(item.image_url, getFallbackImage(item.name, item.category))}
@@ -325,7 +329,7 @@ const Menu = () => {
                   {/* Eye Icon - View Full Image */}
                   <button
                     onClick={(e) => handleViewImage(item, e)}
-                    className="absolute top-4 right-4 p-2 rounded-full bg-card/90 backdrop-blur-sm text-foreground hover:bg-secondary hover:text-secondary-foreground transition-all duration-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="absolute top-2 right-2 md:top-4 md:right-4 flex h-11 w-11 items-center justify-center rounded-full bg-card/90 backdrop-blur-sm text-foreground hover:bg-secondary hover:text-secondary-foreground transition-all duration-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     title="View full image"
                     aria-label={`View full image of ${item.name}`}
                   >
@@ -356,17 +360,17 @@ const Menu = () => {
 
                   {/* Price Badge */}
                   <div className="absolute bottom-2 right-2 md:bottom-4 md:right-4">
-                    <span className="inline-block px-2 py-1 md:px-3 md:py-1.5 rounded-lg bg-card/95 backdrop-blur-sm font-display text-sm md:text-lg font-bold text-secondary">
+                    <span className="inline-block px-2 py-1 md:px-3 md:py-1.5 rounded-lg bg-card/95 backdrop-blur-sm font-display text-sm md:text-lg font-bold text-gold-text">
                       ৳{item.price}
                     </span>
                   </div>
                 </div>
 
                 {/* Content */}
-                <div className="p-3 md:p-6">
+                <div className="min-w-0 p-3 md:p-6">
                   <div className="flex items-start justify-between gap-2 md:gap-4 mb-2">
-                    <h3 className="font-display text-sm md:text-xl font-semibold text-foreground group-hover:text-secondary transition-colors line-clamp-2">
-                      {item.name}
+                    <h3 className="min-w-0 font-display text-sm md:text-xl font-semibold text-foreground group-hover:text-gold-text transition-colors line-clamp-2">
+                      <Link to={`/product/${item.id}`} className="break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">{item.name}</Link>
                     </h3>
                     <span className="hidden md:inline text-xs text-muted-foreground bg-muted px-2 py-1 rounded whitespace-nowrap">
                       {item.category}
@@ -378,7 +382,7 @@ const Menu = () => {
                   <Button 
                     onClick={() => handleItemClick(item)} disabled={!canOrder} aria-disabled={!canOrder} title={!canOrder ? closedReason : undefined}
                     size="sm"
-                    className="w-full bg-primary hover:bg-primary/90 text-primary-foreground text-xs md:text-sm"
+                    className="h-auto min-h-11 w-full whitespace-normal py-2 leading-tight bg-primary hover:bg-primary/90 text-primary-foreground text-xs md:text-sm"
                   >
                     <ShoppingBag className="h-3 w-3 md:h-4 md:w-4 mr-1 md:mr-2" />
                     {canOrder ? "Order Now" : "Closed — ordering unavailable"}
