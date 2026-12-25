@@ -287,8 +287,8 @@ const Reservations = () => {
       <ConfirmDialog
         open={cancelId !== null}
         onOpenChange={(o) => !o && setCancelId(null)}
-        title="Cancel this reservation?"
-        description="The guest will be emailed that their booking is cancelled."
+        title={(() => { const r = reservations.find((x) => x.id === cancelId); return r ? `Cancel ${r.name}'s reservation?` : 'Cancel this reservation?'; })()}
+        description={(() => { const r = reservations.find((x) => x.id === cancelId); return r ? `${r.name} will be emailed that their ${r.date} booking for ${r.guests} guest(s) is cancelled.` : 'The guest will be emailed that their booking is cancelled.'; })()}
         confirmLabel="Cancel reservation"
         cancelLabel="Keep it"
         loading={cancelId !== null && busy.has(cancelId)}
@@ -297,8 +297,8 @@ const Reservations = () => {
       <ConfirmDialog
         open={deleteId !== null}
         onOpenChange={(o) => !o && setDeleteId(null)}
-        title="Delete this reservation?"
-        description="This action cannot be undone."
+        title={(() => { const r = reservations.find((x) => x.id === deleteId); return r ? `Delete ${r.name}'s reservation?` : 'Delete this reservation?'; })()}
+        description={(() => { const r = reservations.find((x) => x.id === deleteId); return r ? `This permanently deletes ${r.name}'s ${r.date} reservation for ${r.guests} guest(s) (${r.phone}) and cannot be undone.` : 'This action cannot be undone.'; })()}
         loading={isDeleting}
         onConfirm={deleteReservation}
       />

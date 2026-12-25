@@ -199,8 +199,8 @@ const Contacts = () => {
       <ConfirmDialog
         open={deleteId !== null}
         onOpenChange={(o) => !o && setDeleteId(null)}
-        title="Delete this message?"
-        description="This action cannot be undone."
+        title={(() => { const m = submissions.find((x) => x.id === deleteId); return m ? `Delete ${m.name}'s message?` : 'Delete this message?'; })()}
+        description={(() => { const m = submissions.find((x) => x.id === deleteId); return m ? `This permanently deletes the message from ${m.name} (${m.email}) and cannot be undone.` : 'This action cannot be undone.'; })()}
         loading={isDeleting}
         onConfirm={deleteSubmission}
       />

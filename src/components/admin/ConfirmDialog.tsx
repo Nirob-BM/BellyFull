@@ -19,6 +19,7 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   destructive?: boolean;
   loading?: boolean;
+  confirmDisabled?: boolean;
   onConfirm: () => void | Promise<void>;
 }
 
@@ -32,6 +33,7 @@ const ConfirmDialog = ({
   cancelLabel = "Cancel",
   destructive = true,
   loading = false,
+  confirmDisabled = false,
   onConfirm,
 }: ConfirmDialogProps) => (
   <AlertDialog open={open} onOpenChange={(o) => !loading && onOpenChange(o)}>
@@ -45,7 +47,7 @@ const ConfirmDialog = ({
           {cancelLabel}
         </AlertDialogCancel>
         <AlertDialogAction
-          disabled={loading}
+          disabled={loading || confirmDisabled}
           onClick={(e) => {
             e.preventDefault();
             void onConfirm();

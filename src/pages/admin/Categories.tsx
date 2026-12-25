@@ -59,6 +59,8 @@ const Categories = () => {
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [deleteItemCount, setDeleteItemCount] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -194,33 +196,113 @@ const Categories = () => {
       : (formData.icon_url || null);
 
     if (editingCategory) {
-      const { error } = await supabase
-        .from('categories')
-        .update({
-          name: formData.name.trim(),
-          slug,
-          description: formData.description.trim() || null,
-          icon_url: finalIconUrl,
-          is_visible: formData.is_visible,
-        })
-        .eq('id', editingCategory.id);
+      const newName = formData.name.trim();
+      const duplicate = categories.some(
+        (c) => c.id !== editingCategory.id && c.name.toLowerCase() === newName.toLowerCase(),
+      );
+      if (duplicate) {
+        toast({ title: 'Error', description: 'A category with this name already exists', variant: 'destructive' });
+        return;
+      }
+      setIsSaving(true);
+      try {
+        const renamed = newName !== editingCategory.name;
+        let movedItems: number | null = null;
+        let usedFallback = false;
 
-      if (error) {
-        toast({
-          title: 'Error',
-          description: error.message.includes('duplicate') 
-            ? 'A category with this name already exists' 
-            : 'Failed to update category',
-          variant: 'destructive',
-        });
-      } else {
+        if (renamed) {
+          // Preferred: atomic rename RPC (migration 20261226020000). It moves
+          // menu_items.category (a name string) together with the category row.
+          const rpc = supabase.rpc as unknown as (
+            fn: string,
+            args: Record<string, unknown>,
+          ) => Promise<{ data: unknown; error: { message: string; code?: string } | null }>;
+          const { data, error } = await rpc('rename_category', {
+            _category_id: editingCategory.id,
+            _new_name: newName,
+            _new_slug: slug,
+            _description: formData.description.trim() || null,
+            _icon_url: finalIconUrl,
+            _is_visible: formData.is_visible,
+          });
+          if (!error) {
+            movedItems = typeof data === 'number' ? data : 0;
+          } else if (error.code === 'PGRST202' || /rename_category|schema cache|function/i.test(error.message)) {
+            // SQL not run yet: sequential update with rollback so items are
+            // never left pointing at a category name that no longer exists.
+            usedFallback = true;
+            const { data: movedRows, error: moveError } = await supabase
+              .from('menu_items')
+              .update({ category: newName })
+              .eq('category', editingCategory.name)
+              .select('id');
+            if (moveError) {
+              toast({ title: 'Rename stopped', description: 'Menu items could not be moved, so the category was not renamed. Nothing changed.', variant: 'destructive' });
+              return;
+            }
+            movedItems = movedRows?.length ?? 0;
+            const { error: updateError } = await supabase
+              .from('categories')
+              .update({
+                name: newName,
+                slug,
+                description: formData.description.trim() || null,
+                icon_url: finalIconUrl,
+                is_visible: formData.is_visible,
+              })
+              .eq('id', editingCategory.id);
+            if (updateError) {
+              const { error: rollbackError } = await supabase
+                .from('menu_items')
+                .update({ category: editingCategory.name })
+                .eq('category', newName);
+              toast({
+                title: 'Rename failed',
+                description: rollbackError
+                  ? `Category was not renamed and menu items could not be moved back automatically. Check items under "${newName}".`
+                  : 'Category was not renamed; menu items were moved back. Nothing changed.',
+                variant: 'destructive',
+              });
+              return;
+            }
+          } else {
+            toast({ title: 'Error', description: error.message, variant: 'destructive' });
+            return;
+          }
+        } else {
+          const { error } = await supabase
+            .from('categories')
+            .update({
+              name: newName,
+              slug,
+              description: formData.description.trim() || null,
+              icon_url: finalIconUrl,
+              is_visible: formData.is_visible,
+            })
+            .eq('id', editingCategory.id);
+          if (error) {
+            toast({
+              title: 'Error',
+              description: error.message.includes('duplicate')
+                ? 'A category with this name already exists'
+                : 'Failed to update category',
+              variant: 'destructive',
+            });
+            return;
+          }
+        }
+
         toast({
           title: 'Success',
-          description: 'Category updated successfully',
+          description: renamed
+            ? `Category renamed to "${newName}"${movedItems ? ` and ${movedItems} menu item(s) moved with it` : ''}.${usedFallback ? ' Run the Phase B SQL in Lovable to make renames fully atomic.' : ''}`
+            : 'Category updated successfully',
         });
         setIsDialogOpen(false);
         resetForm();
         fetchCategories();
+      } finally {
+        setIsSaving(false);
       }
     } else {
       const maxOrder = categories.length > 0 
@@ -258,8 +340,20 @@ const Categories = () => {
     }
   };
 
+  const openDeleteDialog = async (category: Category) => {
+    setCategoryToDelete(category);
+    setDeleteItemCount(null);
+    setIsDeleteDialogOpen(true);
+    const { count, error } = await supabase
+      .from('menu_items')
+      .select('id', { count: 'exact', head: true })
+      .eq('category', category.name);
+    // Fail closed: unknown count is treated as "in use" so items are not orphaned.
+    setDeleteItemCount(error ? -1 : (count ?? 0));
+  };
+
   const handleDelete = async () => {
-    if (!categoryToDelete) return;
+    if (!categoryToDelete || deleteItemCount === null || deleteItemCount !== 0) return;
 
     const { error } = await supabase
       .from('categories')
@@ -546,10 +640,7 @@ const Categories = () => {
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => {
-                          setCategoryToDelete(category);
-                          setIsDeleteDialogOpen(true);
-                        }}
+                        onClick={() => void openDeleteDialog(category)}
                         aria-label={`Delete ${category.name}`}
                         className="h-10 w-10 text-destructive hover:text-destructive"
                       >
@@ -716,7 +807,7 @@ const Categories = () => {
               >
                 Cancel
               </Button>
-              <Button type="submit" className="flex-1">
+              <Button type="submit" className="flex-1" disabled={isSaving}>
                 {editingCategory ? 'Update' : 'Create'}
               </Button>
             </div>
@@ -730,13 +821,19 @@ const Categories = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Category</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete "{categoryToDelete?.name}"? This action cannot be undone.
-              Note: Menu items in this category will not be deleted but may need to be reassigned.
+              {deleteItemCount === null
+                ? `Checking whether menu items use "${categoryToDelete?.name}"…`
+                : deleteItemCount === -1
+                  ? `Could not check menu items for "${categoryToDelete?.name}", so delete is blocked for safety. Try again.`
+                  : deleteItemCount > 0
+                    ? `"${categoryToDelete?.name}" still has ${deleteItemCount} menu item(s). Move those items to another category first — deleting now would orphan them.`
+                    : `Are you sure you want to delete "${categoryToDelete?.name}"? No menu items use it. This action cannot be undone.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              disabled={deleteItemCount !== 0}
               onClick={handleDelete}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
