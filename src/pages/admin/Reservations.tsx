@@ -8,6 +8,8 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import { ToastAction } from '@/components/ui/toast';
+import { runActiveQuery, softDeleteRow, restoreRow, withDeletedFilter, SOFT_DELETE_SQL_HINT, type SoftDeleteClient } from '@/lib/softDelete';
 
 interface Reservation {
   id: string;
@@ -35,6 +37,7 @@ const Reservations = () => {
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
   const busyIds = useRef(new Set<string>());
   const nextOffset = useRef(0);
   const fetching = useRef(false);
@@ -42,7 +45,8 @@ const Reservations = () => {
 
   useEffect(() => {
     fetchReservations();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showDeleted]);
 
   const fetchReservations = async (append = false) => {
     if (fetching.current) return;
@@ -50,13 +54,16 @@ const Reservations = () => {
     if (append) setIsLoadingMore(true);
     const offset = append ? nextOffset.current : 0;
     // Newest dates first so upcoming bookings are always on the first page.
-    const { data, error } = await supabase
-      .from('reservations')
-      .select('*')
-      .order('date', { ascending: false })
-      .order('time', { ascending: true })
-      .order('id', { ascending: true })
-      .range(offset, offset + PAGE_SIZE - 1);
+    const { data, error } = await runActiveQuery((apply) => {
+      const q = supabase
+        .from('reservations')
+        .select('*')
+        .order('date', { ascending: false })
+        .order('time', { ascending: true })
+        .order('id', { ascending: true });
+      return (apply ? withDeletedFilter(q, showDeleted ? 'deleted' : 'active') : q)
+        .range(offset, offset + PAGE_SIZE - 1);
+    });
 
     if (error) {
       toast({ title: 'Error', description: 'Failed to fetch reservations', variant: 'destructive' });
@@ -121,19 +128,38 @@ const Reservations = () => {
     }
   };
 
+  const restoreReservation = async (id: string) => {
+    const { ok } = await restoreRow(supabase as unknown as SoftDeleteClient, 'reservations', id);
+    toast(ok ? { title: 'Reservation restored' } : { title: 'Restore failed', variant: 'destructive' });
+    if (ok) fetchReservations();
+  };
+
   const deleteReservation = async () => {
     if (!deleteId) return;
+    const id = deleteId;
     setIsDeleting(true);
-    const { error } = await supabase.from('reservations').delete().eq('id', deleteId);
+    const outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, 'reservations', id);
     setIsDeleting(false);
-    if (error) {
+    if (!outcome.ok) {
       toast({ title: 'Error', description: 'Failed to delete reservation', variant: 'destructive' });
       return;
     }
-    setReservations((cur) => cur.filter((r) => r.id !== deleteId));
+    setReservations((cur) => cur.filter((r) => r.id !== id));
     nextOffset.current = Math.max(0, nextOffset.current - 1);
     setDeleteId(null);
-    toast({ title: 'Success', description: 'Reservation deleted' });
+    if (outcome.mode === 'soft') {
+      toast({
+        title: 'Reservation deleted',
+        description: 'Moved to Deleted — you can restore it anytime.',
+        action: (
+          <ToastAction altText="Undo delete" onClick={() => void restoreReservation(id)}>
+            Undo
+          </ToastAction>
+        ),
+      });
+    } else {
+      toast({ title: 'Reservation permanently deleted', description: SOFT_DELETE_SQL_HINT, variant: 'destructive' });
+    }
   };
 
   const q = searchQuery.toLowerCase();
@@ -171,6 +197,10 @@ const Reservations = () => {
           />
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button className="h-10" variant={showDeleted ? 'default' : 'outline'} aria-pressed={showDeleted}
+            onClick={() => setShowDeleted(!showDeleted)}>
+            {showDeleted ? 'Showing Deleted' : 'Deleted'}
+          </Button>
           {['all', 'pending', 'confirmed', 'cancelled'].map((status) => (
             <Button
               key={status}
@@ -264,9 +294,15 @@ const Reservations = () => {
                             Reset to Pending
                           </Button>
                         )}
-                        <Button disabled={isBusy} variant="ghost" className="h-10 text-destructive" onClick={() => setDeleteId(res.id)}>
-                          Delete
-                        </Button>
+                        {showDeleted ? (
+                          <Button disabled={isBusy} variant="outline" className="h-10" onClick={() => void restoreReservation(res.id)}>
+                            Restore
+                          </Button>
+                        ) : (
+                          <Button disabled={isBusy} variant="ghost" className="h-10 text-destructive" onClick={() => setDeleteId(res.id)}>
+                            Delete
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </CardContent>
@@ -299,7 +335,7 @@ const Reservations = () => {
         open={deleteId !== null}
         onOpenChange={(o) => !o && setDeleteId(null)}
         title={(() => { const r = reservations.find((x) => x.id === deleteId); return r ? `Delete ${r.name}'s reservation?` : 'Delete this reservation?'; })()}
-        description={(() => { const r = reservations.find((x) => x.id === deleteId); return r ? `This permanently deletes ${r.name}'s ${r.date} reservation for ${r.guests} guest(s) (${r.phone}) and cannot be undone.` : 'This action cannot be undone.'; })()}
+        description={(() => { const r = reservations.find((x) => x.id === deleteId); return r ? `This moves ${r.name}'s ${r.date} reservation for ${r.guests} guest(s) (${r.phone}) to Deleted; it can be restored from the Deleted view.` : 'This action cannot be undone.'; })()}
         loading={isDeleting}
         onConfirm={deleteReservation}
       />

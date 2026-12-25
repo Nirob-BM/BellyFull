@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { runActiveQuery, withDeletedFilter } from "@/lib/softDelete";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -48,12 +49,14 @@ const Customers = () => {
       try {
         const all: Order[] = [];
         for (let start = 0; ; start += 1000) {
-          const result = await supabase
-            .from("orders")
-            .select("id,user_name,user_phone,user_email,created_at,order_status,total_amount,product_details")
-            .order("created_at", { ascending: false })
-            .order("id")
-            .range(start, start + 999);
+          const result = await runActiveQuery((apply) => {
+            const q = supabase
+              .from("orders")
+              .select("id,user_name,user_phone,user_email,created_at,order_status,total_amount,product_details")
+              .order("created_at", { ascending: false })
+              .order("id");
+            return (apply ? withDeletedFilter(q, "active") : q).range(start, start + 999);
+          });
           if (result.error) throw result.error;
           all.push(...result.data);
           if (result.data.length < 1000) break;

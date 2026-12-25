@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import MenuThumb from "@/components/admin/MenuThumb";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { runActiveQuery, withDeletedFilter } from "@/lib/softDelete";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -131,13 +132,22 @@ const Dashboard = () => {
           };
           try {
             const [recent, todayRes, pendingRes, menuTotal, menuInactive] = await Promise.all([
-              supabase.from("orders")
-                .select("id,created_at,order_status,total_amount,user_name,product_details")
-                .order("created_at", { ascending: false }).limit(5),
-              supabase.from("reservations").select("name,time,guests,status")
-                .eq("date", todayKey).order("time", { ascending: true }),
-              supabase.from("reservations").select("id", { count: "exact", head: true })
-                .eq("status", "pending"),
+              runActiveQuery((apply) => {
+                const q = supabase.from("orders")
+                  .select("id,created_at,order_status,total_amount,user_name,product_details")
+                  .order("created_at", { ascending: false });
+                return (apply ? withDeletedFilter(q, "active") : q).limit(5);
+              }),
+              runActiveQuery((apply) => {
+                const q = supabase.from("reservations").select("name,time,guests,status")
+                  .eq("date", todayKey).order("time", { ascending: true });
+                return apply ? withDeletedFilter(q, "active") : q;
+              }),
+              runActiveQuery((apply) => {
+                const q = supabase.from("reservations").select("id", { count: "exact", head: true })
+                  .eq("status", "pending");
+                return apply ? withDeletedFilter(q, "active") : q;
+              }),
               supabase.from("menu_items").select("id", { count: "exact", head: true }),
               supabase.from("menu_items").select("id", { count: "exact", head: true })
                 .or("is_active.eq.false,is_active.is.null"),
@@ -157,9 +167,12 @@ const Dashboard = () => {
             const past: { created_at: string; total_amount: number; order_status: string }[] = [];
             let pastOk = true;
             for (let start = 0; ; start += 1000) {
-              const r = await supabase.from("orders")
-                .select("created_at,total_amount,order_status")
-                .gte("created_at", since).order("id").range(start, start + 999);
+              const r = await runActiveQuery((apply) => {
+                const q = supabase.from("orders")
+                  .select("created_at,total_amount,order_status")
+                  .gte("created_at", since).order("id");
+                return (apply ? withDeletedFilter(q, "active") : q).range(start, start + 999);
+              });
               if (r.error) { pastOk = false; break; }
               past.push(...r.data);
               if (r.data.length < 1000) break;
@@ -233,31 +246,38 @@ const Dashboard = () => {
         const orders: Sale[] = [];
         const bookings: Booking[] = [];
         for (let start = 0; ; start += 1000) {
-          const result = await supabase
-            .from("orders")
-            .select("id,created_at,order_status,total_amount,product_details")
-            .order("id")
-            .range(start, start + 999);
+          const result = await runActiveQuery((apply) => {
+            const q = supabase
+              .from("orders")
+              .select("id,created_at,order_status,total_amount,product_details")
+              .order("id");
+            return (apply ? withDeletedFilter(q, "active") : q).range(start, start + 999);
+          });
           if (result.error) throw result.error;
           orders.push(...result.data);
           if (result.data.length < 1000) break;
         }
         for (let start = 0; ; start += 1000) {
-          const result = await supabase
-            .from("reservations")
-            .select("id,name,date,time,guests,status,created_at")
-            .order("id")
-            .range(start, start + 999);
+          const result = await runActiveQuery((apply) => {
+            const q = supabase
+              .from("reservations")
+              .select("id,name,date,time,guests,status,created_at")
+              .order("id");
+            return (apply ? withDeletedFilter(q, "active") : q).range(start, start + 999);
+          });
           if (result.error) throw result.error;
           bookings.push(...result.data);
           if (result.data.length < 1000) break;
         }
         const results = await Promise.all([
           supabase.from("menu_items").select("id", { count: "exact", head: true }).eq("is_active", true),
-          supabase
-            .from("contact_submissions")
-            .select("id", { count: "exact", head: true })
-            .eq("is_read", false),
+          runActiveQuery((apply) => {
+            const q = supabase
+              .from("contact_submissions")
+              .select("id", { count: "exact", head: true })
+              .eq("is_read", false);
+            return apply ? withDeletedFilter(q, "active") : q;
+          }),
           supabase.from("events").select("id", { count: "exact", head: true }).eq("is_active", true),
           supabase.from("blog_posts").select("id", { count: "exact", head: true }).eq("is_published", true),
         ]);

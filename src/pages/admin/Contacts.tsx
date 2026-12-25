@@ -8,6 +8,8 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import { ToastAction } from '@/components/ui/toast';
+import { runActiveQuery, softDeleteRow, restoreRow, withDeletedFilter, SOFT_DELETE_SQL_HINT, type SoftDeleteClient } from '@/lib/softDelete';
 
 interface ContactSubmission {
   id: string;
@@ -30,25 +32,30 @@ const Contacts = () => {
   const [filterUnread, setFilterUnread] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
   const nextOffset = useRef(0);
   const fetching = useRef(false);
   const { toast } = useToast();
 
   useEffect(() => {
     fetchSubmissions();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showDeleted]);
 
   const fetchSubmissions = async (append = false) => {
     if (fetching.current) return;
     fetching.current = true;
     if (append) setIsLoadingMore(true);
     const offset = append ? nextOffset.current : 0;
-    const { data, error } = await supabase
-      .from('contact_submissions')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(offset, offset + PAGE_SIZE - 1);
+    const { data, error } = await runActiveQuery((apply) => {
+      const q = supabase
+        .from('contact_submissions')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false });
+      return (apply ? withDeletedFilter(q, showDeleted ? 'deleted' : 'active') : q)
+        .range(offset, offset + PAGE_SIZE - 1);
+    });
 
     if (error) {
       toast({ title: 'Error', description: 'Failed to fetch submissions', variant: 'destructive' });
@@ -72,19 +79,38 @@ const Contacts = () => {
     }
   };
 
+  const restoreSubmission = async (id: string) => {
+    const { ok } = await restoreRow(supabase as unknown as SoftDeleteClient, 'contact_submissions', id);
+    toast(ok ? { title: 'Message restored' } : { title: 'Restore failed', variant: 'destructive' });
+    if (ok) fetchSubmissions();
+  };
+
   const deleteSubmission = async () => {
     if (!deleteId) return;
+    const id = deleteId;
     setIsDeleting(true);
-    const { error } = await supabase.from('contact_submissions').delete().eq('id', deleteId);
+    const outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, 'contact_submissions', id);
     setIsDeleting(false);
-    if (error) {
+    if (!outcome.ok) {
       toast({ title: 'Error', description: 'Failed to delete', variant: 'destructive' });
       return;
     }
-    setSubmissions((cur) => cur.filter((r) => r.id !== deleteId));
+    setSubmissions((cur) => cur.filter((r) => r.id !== id));
     nextOffset.current = Math.max(0, nextOffset.current - 1);
     setDeleteId(null);
-    toast({ title: 'Success', description: 'Message deleted' });
+    if (outcome.mode === 'soft') {
+      toast({
+        title: 'Message deleted',
+        description: 'Moved to Deleted — you can restore it anytime.',
+        action: (
+          <ToastAction altText="Undo delete" onClick={() => void restoreSubmission(id)}>
+            Undo
+          </ToastAction>
+        ),
+      });
+    } else {
+      toast({ title: 'Message permanently deleted', description: SOFT_DELETE_SQL_HINT, variant: 'destructive' });
+    }
   };
 
   const q = searchQuery.toLowerCase();
@@ -115,7 +141,11 @@ const Contacts = () => {
             className="h-11 pl-9"
           />
         </div>
-        <Button className="h-10" variant={filterUnread ? 'default' : 'outline'} onClick={() => setFilterUnread(!filterUnread)}>
+        <Button className="h-10" variant={showDeleted ? 'default' : 'outline'} aria-pressed={showDeleted}
+          onClick={() => setShowDeleted(!showDeleted)}>
+          {showDeleted ? 'Showing Deleted' : 'Deleted'}
+        </Button>
+        <Button className="h-10" variant={filterUnread ? 'default' : 'outline'} aria-pressed={filterUnread} onClick={() => setFilterUnread(!filterUnread)}>
           {filterUnread ? 'Showing Unread' : 'Show Unread Only'}
         </Button>
       </div>
@@ -172,14 +202,20 @@ const Contacts = () => {
                           <Check className="h-4 w-4 mr-1" /> Mark Read
                         </Button>
                       )}
-                      <Button
-                        variant="ghost"
-                        className="h-10 w-10 p-0 text-destructive"
-                        aria-label="Delete message"
-                        onClick={() => setDeleteId(sub.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {showDeleted ? (
+                        <Button className="h-10" variant="outline" onClick={() => void restoreSubmission(sub.id)}>
+                          Restore
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          className="h-10 w-10 p-0 text-destructive"
+                          aria-label="Delete message"
+                          onClick={() => setDeleteId(sub.id)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </CardContent>
@@ -201,7 +237,7 @@ const Contacts = () => {
         open={deleteId !== null}
         onOpenChange={(o) => !o && setDeleteId(null)}
         title={(() => { const m = submissions.find((x) => x.id === deleteId); return m ? `Delete ${m.name}'s message?` : 'Delete this message?'; })()}
-        description={(() => { const m = submissions.find((x) => x.id === deleteId); return m ? `This permanently deletes the message from ${m.name} (${m.email}) and cannot be undone.` : 'This action cannot be undone.'; })()}
+        description={(() => { const m = submissions.find((x) => x.id === deleteId); return m ? `This moves the message from ${m.name} (${m.email}) to Deleted; it can be restored from the Deleted view.` : 'This action cannot be undone.'; })()}
         loading={isDeleting}
         onConfirm={deleteSubmission}
       />

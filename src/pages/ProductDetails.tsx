@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { runActiveQuery, withDeletedFilter } from '@/lib/softDelete';
 import { useCart } from "@/contexts/CartContext";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -113,12 +114,15 @@ const ProductDetails = () => {
   };
 
   const fetchReviews = async () => {
-    const { data, error } = await supabase
-      .from('reviews')
-      .select('*')
-      .eq('menu_item_id', id ?? '')
-      .eq('is_approved', true)
-      .order('created_at', { ascending: false });
+    const { data, error } = await runActiveQuery((apply) => {
+      const q = supabase
+        .from('reviews')
+        .select('*')
+        .eq('menu_item_id', id ?? '')
+        .eq('is_approved', true)
+        .order('created_at', { ascending: false });
+      return apply ? withDeletedFilter(q, 'active') : q;
+    });
 
     if (error) {
       console.error('Error fetching reviews:', error);
