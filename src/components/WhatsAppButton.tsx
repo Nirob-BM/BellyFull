@@ -1,9 +1,9 @@
 import { useState } from "react";
+import { WHATSAPP_NUMBER } from "@/lib/siteConfig";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, ShoppingBag, HelpCircle, MessageCircle } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 
-const WHATSAPP_NUMBER = "8801308697630";
 
 const options = [
   {
