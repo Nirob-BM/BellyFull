@@ -7,7 +7,7 @@ export default {
   theme: {
     container: {
       center: true,
-      padding: "1.5rem",
+      padding: { DEFAULT: "1rem", sm: "1.5rem" },
       screens: {
         "2xl": "1400px",
       },
@@ -80,8 +80,10 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+        "gold-text": "hsl(var(--gold-text))",
         brand: {
           gold: "hsl(var(--brand-gold))",
+          "gold-text": "hsl(var(--gold-text))",
           "gold-light": "hsl(var(--brand-gold-light))",
           "gold-dark": "hsl(var(--brand-gold-dark))",
           teal: "hsl(var(--brand-teal))",
