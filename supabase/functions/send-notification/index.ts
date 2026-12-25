@@ -2,9 +2,18 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+// Sender must be on a domain verified in Resend, e.g.
+//   EMAIL_FROM="Belly Full <orders@your-domain.com>"
+// TODO(user): verify a domain in Resend and set EMAIL_FROM in Supabase
+// Edge Function secrets. Until then email sending is disabled on purpose
+// (the old onboarding@resend.dev test sender never reached customers).
+const EMAIL_FROM = Deno.env.get("EMAIL_FROM") || Deno.env.get("RESEND_FROM_EMAIL");
+// Restrict CORS to the site origin when configured, e.g.
+//   ALLOWED_ORIGIN="https://bellyfull.lovable.app"
+const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
 };
@@ -37,6 +46,11 @@ const esc = (s: unknown): string =>
     .replace(/'/g, "&#39;");
 
 const sendEmail = async (to: string, subject: string, html: string) => {
+  if (!RESEND_API_KEY || !EMAIL_FROM) {
+    throw new Error(
+      "Email not configured: set RESEND_API_KEY and EMAIL_FROM (verified Resend domain) in Edge Function secrets.",
+    );
+  }
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -44,7 +58,7 @@ const sendEmail = async (to: string, subject: string, html: string) => {
       "Authorization": `Bearer ${RESEND_API_KEY}`,
     },
     body: JSON.stringify({
-      from: `${RESTAURANT_NAME} <onboarding@resend.dev>`,
+      from: EMAIL_FROM,
       to: [to],
       subject,
       html,
@@ -550,7 +564,34 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    const { type, action, recipientEmail, recipientName, details }: NotificationRequest = await req.json();
+    const payload = await req.json().catch(() => null);
+    const { type, action, recipientEmail, recipientName, details } =
+      (payload ?? {}) as Partial<NotificationRequest>;
+
+    const validTypes = ["order", "reservation"];
+    const validActions = ["approved", "rejected", "confirmed", "cancelled"];
+    if (
+      !type || !validTypes.includes(type) ||
+      !action || !validActions.includes(action) ||
+      typeof recipientName !== "string" || recipientName.length > 100 ||
+      !details || typeof details !== "object" ||
+      JSON.stringify(details).length > 5000
+    ) {
+      return new Response(
+        JSON.stringify({ error: "Invalid notification payload" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+    if (
+      recipientEmail &&
+      (typeof recipientEmail !== "string" || recipientEmail.length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail))
+    ) {
+      return new Response(
+        JSON.stringify({ error: "Invalid recipient email" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
 
     console.log(`Sending ${type} notification: ${action}`);
 
@@ -577,7 +618,7 @@ const handler = async (req: Request): Promise<Response> => {
       JSON.stringify({ success: true, emailResponse }),
       { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error in send-notification function:", error);
     return new Response(
       JSON.stringify({ error: "Failed to send notification" }),
