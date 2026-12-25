@@ -80,10 +80,9 @@ export default defineConfig(({ mode }) => ({
           if (id.includes("@supabase")) return "vendor-supabase";
           if (id.includes("@radix-ui")) return "vendor-radix";
           if (id.includes("@tanstack")) return "vendor-query";
-          if (id.includes("embla-carousel")) return "vendor-carousel";
-          if (id.includes("date-fns") || id.includes("react-day-picker")) return "vendor-date";
+          if (id.includes("date-fns")) return "vendor-date";
           if (id.includes("lucide-react")) return "vendor-icons";
-          if (id.includes("react-hook-form") || id.includes("zod") || id.includes("@hookform"))
+          if (id.includes("zod"))
             return "vendor-forms";
           if (id.includes("react-router")) return "vendor-router";
           if (id.includes("react-dom") || /[\\/]react[\\/]/.test(id)) return "vendor-react";

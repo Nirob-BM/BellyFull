@@ -49,7 +49,6 @@ const SeoHealth = () => {
 
   const [robotsLoaded, setRobotsLoaded] = useState(false);
   const [robotsError, setRobotsError] = useState<string | undefined>(undefined);
-  const [robotsRaw, setRobotsRaw] = useState("");
   const [robotsRules, setRobotsRules] = useState<RobotsRule[]>([]);
   const [robotsSitemapDirective, setRobotsSitemapDirective] = useState<string | undefined>(undefined);
 
@@ -149,7 +148,6 @@ const SeoHealth = () => {
       }
       if (currentRule) rules.push(currentRule);
 
-      setRobotsRaw(text);
       setRobotsRules(rules);
       setRobotsSitemapDirective(sitemapDirective);
       setRobotsLoaded(true);

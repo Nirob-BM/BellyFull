@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { sanitizeImageUrl } from "@/lib/imageUrl";
 import { WHATSAPP_NUMBER } from "@/lib/siteConfig";
 import { motion } from "framer-motion";
 import { ArrowLeft, CreditCard, CheckCircle, Copy, Plus, Minus, X, MapPin, Truck, Store, ShoppingBag } from "lucide-react";
@@ -509,9 +510,9 @@ const Checkout = () => {
                 {items.map(item => (
                   <div key={item.id} className="flex justify-between items-center">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
-                      {item.image_url && !item.image_url.startsWith("/src/") && (
+                      {sanitizeImageUrl(item.image_url) && (
                         <img
-                          src={item.image_url}
+                          src={sanitizeImageUrl(item.image_url) ?? undefined}
                           alt={item.name}
                           className="w-12 h-12 object-cover rounded-lg"
                           loading="lazy"

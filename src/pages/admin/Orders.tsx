@@ -43,6 +43,7 @@ import { format } from "date-fns";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { exportOrdersToCSV, exportOrdersToPDF, exportOrdersToJSON } from "@/lib/exportOrders";
 import { escapeIlikeTerm } from "@/lib/adminValidation";
+import { nextOrderStatus, type OrderStatus } from "@/lib/orderWorkflow";
 
 const PAGE_SIZE = 25;
 const EXPORT_CAP = 1000;
@@ -64,8 +65,7 @@ interface Order {
   payment_method: string;
   transaction_id: string;
   sender_phone: string | null;
-  order_status:
-    "pending" | "approved" | "preparing" | "out_for_delivery" | "ready_for_pickup" | "delivered" | "rejected";
+  order_status: OrderStatus;
   delivery_type: string;
   delivery_address: string | null;
   delivery_area: string | null;
@@ -82,21 +82,8 @@ const safeScreenshotUrl = (url: string | null): string | null => {
   } catch { return null; }
 };
 
-const nextStatus = (order: Order): Order["order_status"] | null => {
-  switch (order.order_status) {
-    case "pending":
-      return "approved";
-    case "approved":
-      return "preparing";
-    case "preparing":
-      return order.delivery_type === "pickup" ? "ready_for_pickup" : "out_for_delivery";
-    case "out_for_delivery":
-    case "ready_for_pickup":
-      return "delivered";
-    default:
-      return null;
-  }
-};
+const nextStatus = (order: Order): OrderStatus | null =>
+  nextOrderStatus(order.order_status, order.delivery_type);
 const Orders = () => {
   const { toast } = useToast();
   const [page, setPage] = useState(0);

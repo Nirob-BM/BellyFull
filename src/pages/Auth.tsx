@@ -88,7 +88,6 @@ const Auth = () => {
     try {
       const { error } = await signIn(formData.email, formData.password);
       if (error) {
-        console.error('Login error:', error);
         // Generic message to prevent account enumeration
         toast({ title: 'Login Failed', description: 'Invalid credentials or unable to sign in.', variant: 'destructive' });
       } else {

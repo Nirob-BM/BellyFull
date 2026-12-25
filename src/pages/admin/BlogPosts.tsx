@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { generateSlug } from '@/lib/slug';
 import { motion } from 'framer-motion';
 import { Plus, Pencil, Trash2, Eye, EyeOff, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -59,13 +60,6 @@ const BlogPosts = () => {
     setIsLoading(false);
   };
 
-  const generateSlug = (title: string) => {
-    return title.toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, '')
-      .replace(/\s+/g, '-')
-      .replace(/-+/g, '-')
-      .trim();
-  };
 
   const [titleError, setTitleError] = useState('');
   const [isSaving, setIsSaving] = useState(false);

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import BlurImage from "@/components/ui/blur-image";
 import { Minus, Plus, ShoppingBag } from "lucide-react";
 import { resolveImageUrl } from "@/lib/imageUrl";
+import { MAX_ITEM_QUANTITY, clampCartQuantity } from "@/lib/cart";
 
 export interface OrderDialogItem {
   id: string;
@@ -85,7 +86,7 @@ const OrderDialog = ({
                   size="icon"
                   variant="outline"
                   className="h-11 w-11 shrink-0"
-                  onClick={() => onQuantityChange(Math.max(1, quantity - 1))}
+                  onClick={() => onQuantityChange(clampCartQuantity(quantity - 1))}
                   disabled={quantity <= 1}
                   aria-label={`Decrease quantity of ${item.name}`}
                 >
@@ -102,8 +103,8 @@ const OrderDialog = ({
                   size="icon"
                   variant="outline"
                   className="h-11 w-11 shrink-0"
-                  onClick={() => onQuantityChange(Math.min(20, quantity + 1))}
-                  disabled={quantity >= 20}
+                  onClick={() => onQuantityChange(clampCartQuantity(quantity + 1))}
+                  disabled={quantity >= MAX_ITEM_QUANTITY}
                   aria-label={`Increase quantity of ${item.name}`}
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
@@ -111,9 +112,9 @@ const OrderDialog = ({
               </div>
             </div>
 
-            {quantity >= 20 && (
+            {quantity >= MAX_ITEM_QUANTITY && (
               <p className="mt-3 text-center text-sm text-muted-foreground" role="status">
-                Maximum 20 per item. For larger orders, please call us.
+                Maximum {MAX_ITEM_QUANTITY} per item. For larger orders, please call us.
               </p>
             )}
 
