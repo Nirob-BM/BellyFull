@@ -51,15 +51,51 @@ const ScrollToHash = () => {
   const location = useLocation();
   useEffect(() => {
     if (!location.hash) return;
-    const id = location.hash.slice(1);
-    let tries = 0;
-    const tick = () => {
-      const el = document.getElementById(id);
-      if (el) el.scrollIntoView({ block: "start" });
-      else if (++tries < 20) setTimeout(tick, 150);
+    const id = decodeURIComponent(location.hash.slice(1));
+    let cancelled = false;
+    const timers: number[] = [];
+    // Instant (not smooth): a smooth scroll started before lazy sections /
+    // images mount lands short of the target ("form-er ektu age theme jay").
+    // Re-scroll a few times as layout settles, then stop; any real user
+    // scroll/touch/key cancels the correction so we never fight the user.
+    const cancel = () => { cancelled = true; };
+    const scrollNow = () => {
+      if (cancelled) return;
+      document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "instant" });
     };
-    setTimeout(tick, 50);
-  }, [location.pathname, location.hash]);
+    // Retry until the lazy section mounts (up to ~6s), re-scrolling at
+    // 0.4/1/2/3.5s after first hit to absorb image/font/layout shifts.
+    let foundAt = 0;
+    const started = Date.now();
+    const tick = () => {
+      if (cancelled) return;
+      const el = document.getElementById(id);
+      if (el) {
+        if (!foundAt) {
+          foundAt = Date.now();
+          [400, 1000, 2000, 3500].forEach((ms) => timers.push(window.setTimeout(scrollNow, ms)));
+          // Images finishing after mount also shift the target.
+          window.addEventListener("load", scrollNow, { once: true });
+        }
+        scrollNow();
+        return;
+      }
+      if (Date.now() - started < 6000) timers.push(window.setTimeout(tick, 150));
+    };
+    timers.push(window.setTimeout(tick, 50));
+    const opts = { passive: true } as const;
+    window.addEventListener("wheel", cancel, opts);
+    window.addEventListener("touchmove", cancel, opts);
+    window.addEventListener("keydown", cancel);
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+      window.removeEventListener("wheel", cancel);
+      window.removeEventListener("touchmove", cancel);
+      window.removeEventListener("keydown", cancel);
+      window.removeEventListener("load", scrollNow);
+    };
+  }, [location.pathname, location.hash, location.key]);
   return null;
 };
 

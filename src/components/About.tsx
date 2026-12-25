@@ -35,9 +35,9 @@ const About = () => {
   const { settings } = useSiteSettings();
 
   return (
-    <section id="about" className="py-24 bg-gradient-warm" ref={ref}>
+    <section id="about" className="scroll-mt-24 py-16 md:py-24 sm:scroll-mt-28 bg-gradient-warm" ref={ref}>
       <div className="container">
-        <div className="grid lg:grid-cols-2 gap-16 items-center">
+        <div className="grid min-w-0 lg:grid-cols-2 gap-10 lg:gap-16 items-center">
           {/* Image Side */}
           <motion.div
             initial={{ opacity: 0, x: -50 }}
@@ -88,7 +88,7 @@ const About = () => {
               {settings.about.title.includes("Kishoreganj") ? (
                 <>
                   A Culinary Journey in the Heart of{" "}
-                  <span className="text-secondary">Kishoreganj</span>
+                  <span className="text-gold-text">Kishoreganj</span>
                 </>
               ) : (
                 settings.about.title

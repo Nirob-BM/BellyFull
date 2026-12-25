@@ -8,7 +8,7 @@ const GoogleReviewCTA = () => (
   <div className="mx-auto mt-12 max-w-2xl rounded-2xl border border-border bg-card p-8 text-center shadow-elegant">
     <div className="mb-4 flex justify-center gap-1" aria-hidden="true">
       {[...Array(5)].map((_, i) => (
-        <Star key={i} className="h-6 w-6 fill-secondary text-secondary" />
+        <Star key={i} className="h-6 w-6 fill-gold-text text-gold-text" />
       ))}
     </div>
     <h3 className="mb-3 font-display text-2xl font-bold text-foreground">

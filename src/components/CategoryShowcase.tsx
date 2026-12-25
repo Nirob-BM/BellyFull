@@ -108,7 +108,7 @@ const CategoryShowcase = () => {
             Explore Our Menu
           </span>
           <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-bold text-foreground mb-4">
-            Browse by <span className="text-secondary">Category</span>
+            Browse by <span className="text-gold-text">Category</span>
           </h2>
           <p className="text-muted-foreground text-base md:text-lg leading-relaxed">
             Discover {totalItems}+ delicious dishes across {categories.length} categories, 
@@ -117,7 +117,7 @@ const CategoryShowcase = () => {
         </motion.div>
 
         {/* Category Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6 lg:gap-8">
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6 lg:gap-8">
           {categories.map((category, index) => (
             <motion.div
               key={category.id}
@@ -127,7 +127,7 @@ const CategoryShowcase = () => {
             >
               <Link
                 to={`/menu?category=${encodeURIComponent(category.name)}`}
-                className="group relative flex flex-col items-center p-5 sm:p-6 md:p-8 bg-card rounded-2xl md:rounded-3xl border border-border hover:border-primary/50 hover:shadow-xl transition-all duration-300 h-full overflow-hidden"
+                className="group relative flex min-w-0 flex-col items-center p-4 sm:p-6 md:p-8 bg-card rounded-2xl md:rounded-3xl border border-border hover:border-primary/50 hover:shadow-xl transition-all duration-300 h-full overflow-hidden"
               >
                 {/* Background Glow */}
                 <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-secondary/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />

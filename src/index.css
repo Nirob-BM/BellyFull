@@ -25,7 +25,7 @@
     --secondary-foreground: 175 45% 15%;
 
     --muted: 45 20% 92%;
-    --muted-foreground: 175 25% 40%;
+    --muted-foreground: 175 30% 32%;
 
     /* Golden accent */
     --accent: 43 89% 55%;
@@ -57,6 +57,8 @@
     --brand-gold: 43 89% 55%;
     --brand-gold-light: 43 80% 70%;
     --brand-gold-dark: 38 85% 45%;
+    /* Darkened gold for TEXT on cream/white (>=4.5:1); --brand-gold stays for fills */
+    --gold-text: 36 85% 30%;
     --brand-teal: 175 45% 20%;
     --brand-teal-light: 175 35% 35%;
     --brand-cream: 45 33% 97%;
@@ -125,7 +127,18 @@
   html {
     scroll-behavior: smooth;
     overflow-x: clip;
+    /* Fixed header (~64-76px) + closed banner headroom for anchor jumps */
+    scroll-padding-top: 5.5rem;
   }
+  @media (min-width: 640px) {
+    html { scroll-padding-top: 6rem; }
+  }
+  /* Any anchored section clears the fixed header even without scroll-mt */
+  section[id] { scroll-margin-top: 5.5rem; }
+  @media (min-width: 640px) {
+    section[id] { scroll-margin-top: 6rem; }
+  }
+  img, video, iframe { max-width: 100%; }
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
@@ -158,7 +171,8 @@
   }
 
   .text-gradient-gold {
-    @apply bg-gradient-to-r from-brand-gold-dark via-brand-gold to-brand-gold-light bg-clip-text text-transparent;
+    /* Text use: dark stops only, so it stays readable on cream/white */
+    @apply bg-gradient-to-r from-gold-text via-brand-gold-dark to-gold-text bg-clip-text text-transparent;
   }
 
   .bg-gradient-hero {

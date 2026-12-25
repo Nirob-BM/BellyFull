@@ -28,11 +28,11 @@ const Footer = () => {
 
   return (
     <footer className="bg-primary text-primary-foreground">
-      <div className="container py-16">
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-12">
+      <div className="container py-12 md:py-16">
+        <div className="grid min-w-0 gap-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-12">
           {/* Brand Column */}
           <div className="lg:col-span-1">
-            <a href="/#home" className="flex items-center gap-3 mb-6">
+            <a href="/#home" className="mb-6 flex min-h-11 min-w-0 items-center gap-3">
               <img
                 src={logo}
                 alt={`${settings.general.restaurantName} Logo`}
@@ -52,7 +52,7 @@ const Footer = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${settings.general.restaurantName} on Facebook`}
-                  className="w-10 h-10 rounded-full bg-primary-foreground/10 flex items-center justify-center hover:bg-secondary hover:text-secondary-foreground transition-all duration-300"
+                  className="h-11 w-11 rounded-full bg-primary-foreground/10 flex items-center justify-center hover:bg-secondary hover:text-secondary-foreground transition-all duration-300"
                 >
                   <Facebook className="h-5 w-5" aria-hidden="true" />
                 </a>
@@ -63,7 +63,7 @@ const Footer = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${settings.general.restaurantName} on Instagram`}
-                  className="w-10 h-10 rounded-full bg-primary-foreground/10 flex items-center justify-center hover:bg-secondary hover:text-secondary-foreground transition-all duration-300"
+                  className="h-11 w-11 rounded-full bg-primary-foreground/10 flex items-center justify-center hover:bg-secondary hover:text-secondary-foreground transition-all duration-300"
                 >
                   <Instagram className="h-5 w-5" aria-hidden="true" />
                 </a>
@@ -71,7 +71,7 @@ const Footer = () => {
               <button
                 onClick={() => setAppModalOpen(true)}
                 aria-label="Download the Belly Full app"
-                className="w-10 h-10 rounded-full bg-primary-foreground/10 flex items-center justify-center hover:bg-secondary hover:text-secondary-foreground transition-all duration-300"
+                className="h-11 w-11 rounded-full bg-primary-foreground/10 flex items-center justify-center hover:bg-secondary hover:text-secondary-foreground transition-all duration-300"
               >
                 <Smartphone className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -81,7 +81,7 @@ const Footer = () => {
           {/* Quick Links */}
           <div>
             <h3 className="font-display text-lg font-semibold mb-6">Quick Links</h3>
-            <ul className="space-y-3">
+            <ul className="space-y-1">
               {[
                 { name: "Home", href: "/#home" },
                 { name: "About Us", href: "/#about" },
@@ -93,20 +93,20 @@ const Footer = () => {
                 <li key={link.name}>
                   <a
                     href={link.href}
-                    className="text-primary-foreground/70 hover:text-secondary transition-colors"
+                    className="inline-flex min-h-11 items-center py-1 text-primary-foreground/80 hover:text-secondary transition-colors"
                   >
                     {link.name}
                   </a>
                 </li>
               ))}
-              <li><Link to="/track-order" className="text-primary-foreground/70 hover:text-secondary transition-colors">Track Order</Link></li>
+              <li><Link to="/track-order" className="inline-flex min-h-11 items-center py-1 text-primary-foreground/80 hover:text-secondary transition-colors">Track Order</Link></li>
               <li>
-                <Link to="/blog" className="text-primary-foreground/70 hover:text-secondary transition-colors">
+                <Link to="/blog" className="inline-flex min-h-11 items-center py-1 text-primary-foreground/80 hover:text-secondary transition-colors">
                   Blog
                 </Link>
               </li>
               <li>
-                <Link to="/events" className="text-primary-foreground/70 hover:text-secondary transition-colors">
+                <Link to="/events" className="inline-flex min-h-11 items-center py-1 text-primary-foreground/80 hover:text-secondary transition-colors">
                   Events
                 </Link>
               </li>
@@ -115,7 +115,7 @@ const Footer = () => {
                   href={GOOGLE_REVIEW_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary-foreground/70 hover:text-secondary transition-colors"
+                  className="inline-flex min-h-11 items-center py-1 text-primary-foreground/80 hover:text-secondary transition-colors"
                 >
                   Review us on Google
                 </a>
@@ -136,7 +136,7 @@ const Footer = () => {
               ))}
             </ul>
             <div className="mt-6 pt-6 border-t border-primary-foreground/10">
-              <p className="text-sm text-primary-foreground/60">
+              <p className="text-sm text-primary-foreground/75">
                 * Kitchen closes 30 minutes before closing time
               </p>
             </div>
@@ -151,7 +151,7 @@ const Footer = () => {
                   href={settings.general.googleMapsUrl.replace('/embed', '')}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-start gap-3 text-primary-foreground/70 hover:text-secondary transition-colors"
+                  className="flex min-h-11 items-start gap-3 py-1 text-primary-foreground/80 hover:text-secondary transition-colors"
                 >
                   <MapPin className="h-5 w-5 mt-0.5 flex-shrink-0" />
                   <span>
@@ -162,7 +162,7 @@ const Footer = () => {
               <li>
                 <a
                   href={`tel:+88${settings.general.phone.replace(/[^0-9]/g, '')}`}
-                  className="flex items-center gap-3 text-primary-foreground/70 hover:text-secondary transition-colors"
+                  className="flex min-h-11 items-center gap-3 py-1 text-primary-foreground/80 hover:text-secondary transition-colors break-all"
                 >
                   <Phone className="h-5 w-5" />
                   {settings.general.phone}
@@ -171,7 +171,7 @@ const Footer = () => {
               <li>
                 <a
                   href={`mailto:${settings.general.email}`}
-                  className="flex items-center gap-3 text-primary-foreground/70 hover:text-secondary transition-colors"
+                  className="flex min-h-11 items-center gap-3 py-1 text-primary-foreground/80 hover:text-secondary transition-colors break-all"
                 >
                   <Mail className="h-5 w-5" />
                   {settings.general.email}
@@ -184,12 +184,12 @@ const Footer = () => {
 
       {/* Bottom Bar */}
       <div className="border-t border-primary-foreground/10">
-        <div className="container py-6 flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-sm text-primary-foreground/60">
+        <div className="container flex flex-col items-center justify-between gap-3 pt-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-center sm:pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:flex-row md:text-left lg:pb-6 lg:pr-24">
+          <p className="text-sm text-primary-foreground/75">
             © 
             {new Date().getFullYear()} {settings.general.restaurantName}. All rights reserved.
           </p>
-          <p className="text-sm text-primary-foreground/60">
+          <p className="text-sm text-primary-foreground/75">
             Made with ❤️ in Kishoreganj, Bangladesh
           </p>
         </div>

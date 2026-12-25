@@ -70,14 +70,14 @@ const EventsPage = () => {
         <meta property="og:url" content="https://bellyfull.lovable.app/events" />
       </Helmet>
       <Header />
-      <main className="pb-20 pt-28">
+      <main className="pt-28 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-20">
         <div className="container">
           <div className="mx-auto mb-12 max-w-2xl text-center">
             <span className="mb-4 inline-block rounded-full bg-secondary/20 px-4 py-1.5 text-sm font-medium text-secondary-foreground">
               Events
             </span>
-            <h1 className="mb-4 font-display text-4xl font-bold text-foreground md:text-5xl">
-              What's On at <span className="text-secondary">Belly Full</span>
+            <h1 className="mb-4 font-display text-3xl font-bold text-foreground sm:text-4xl md:text-5xl">
+              What's On at <span className="text-gold-text">Belly Full</span>
             </h1>
             <p className="text-lg text-muted-foreground">
               Special menus, celebrations and gatherings at our restaurant in Kishoreganj.
@@ -92,49 +92,63 @@ const EventsPage = () => {
             <p className="py-16 text-center text-muted-foreground" role="status">
               We couldn't load our events right now. Please try again in a moment.
             </p>
-          ) : events.length === 0 ? (
-            <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-10 text-center shadow-elegant">
-              <h2 className="mb-2 font-display text-2xl font-bold">No events scheduled</h2>
-              <p className="text-muted-foreground">
-                Nothing on the calendar just yet — please check back soon!
-              </p>
-            </div>
           ) : (
-            <div className="mx-auto grid max-w-5xl gap-8 sm:grid-cols-2">
-              {events.map((event) => {
-                const img = sanitizeImageUrl(event.image_url);
-                const isPast = !!event.event_date && event.event_date < today;
-                return (
-                  <article
-                    key={event.id}
-                    className={`flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-elegant ${isPast ? "opacity-75" : ""}`}
-                  >
-                    {img && (
-                      <img src={img} alt={event.title} loading="lazy" decoding="async" className="h-52 w-full object-cover" />
-                    )}
-                    <div className="flex flex-1 flex-col p-6">
-                      <div className="mb-2 flex items-center gap-2">
-                        <h2 className="font-display text-xl font-bold text-foreground">{event.title}</h2>
-                        {isPast && (
-                          <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
-                            Past
-                          </span>
-                        )}
-                      </div>
-                      <p className="mb-1 flex items-center gap-2 text-sm text-muted-foreground">
-                        <CalendarDays className="h-4 w-4" aria-hidden="true" /> {formatDate(event.event_date)}
-                      </p>
-                      {event.event_time && (
-                        <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-                          <Clock className="h-4 w-4" aria-hidden="true" /> {event.event_time}
+            <>
+              {(() => {
+                const upcoming = events.filter((e) => !e.event_date || e.event_date >= today);
+                const past = events.filter((e) => !!e.event_date && e.event_date < today);
+                const renderCard = (event: EventItem, isPast: boolean) => {
+                  const img = sanitizeImageUrl(event.image_url);
+                  return (
+                    <article key={event.id} className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-elegant ${isPast ? "opacity-75" : ""}`}>
+                      {img && <img src={img} alt={event.title} loading="lazy" decoding="async" className="h-44 w-full object-cover sm:h-52" />}
+                      <div className="flex flex-1 flex-col p-5 sm:p-6">
+                        <div className="mb-2 flex flex-wrap items-center gap-2">
+                          <h3 className="min-w-0 break-words font-display text-xl font-bold text-foreground">{event.title}</h3>
+                          {isPast && <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">Past</span>}
+                        </div>
+                        <p className="mb-1 flex items-center gap-2 text-sm text-muted-foreground">
+                          <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" /> {formatDate(event.event_date)}
                         </p>
-                      )}
-                      {event.description && <p className="text-muted-foreground">{event.description}</p>}
-                    </div>
-                  </article>
+                        {event.event_time && (
+                          <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+                            <Clock className="h-4 w-4 shrink-0" aria-hidden="true" /> {event.event_time}
+                          </p>
+                        )}
+                        {event.description && <p className="break-words text-muted-foreground">{event.description}</p>}
+                      </div>
+                    </article>
+                  );
+                };
+                return (
+                  <>
+                    {upcoming.length === 0 ? (
+                      <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-elegant sm:p-10">
+                        <h2 className="mb-2 font-display text-2xl font-bold">No upcoming events</h2>
+                        <p className="text-muted-foreground">Nothing on the calendar just yet — please check back soon!</p>
+                      </div>
+                    ) : (
+                      <section aria-label="Upcoming events">
+                        <h2 className="mx-auto mb-6 max-w-5xl font-display text-2xl font-bold text-foreground">Upcoming events</h2>
+                        <div className="mx-auto grid max-w-5xl gap-5 sm:grid-cols-2 sm:gap-8">
+                          {upcoming.map((e) => renderCard(e, false))}
+                        </div>
+                      </section>
+                    )}
+                    {past.length > 0 && (
+                      <details className="mx-auto mt-12 max-w-5xl">
+                        <summary className="flex min-h-11 cursor-pointer items-center font-display text-xl font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md px-1">
+                          Past events ({past.length})
+                        </summary>
+                        <div className="mt-5 grid gap-5 sm:grid-cols-2 sm:gap-8">
+                          {past.map((e) => renderCard(e, true))}
+                        </div>
+                      </details>
+                    )}
+                  </>
                 );
-              })}
-            </div>
+              })()}
+            </>
           )}
         </div>
       </main>

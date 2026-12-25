@@ -126,11 +126,11 @@ const PopularItems = forwardRef<HTMLElement>((_, forwardedRef) => {
         >
           <div>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary/15 text-secondary-foreground text-xs font-medium mb-2 border border-secondary/30">
-              <Star className="w-3.5 h-3.5 fill-secondary text-secondary" />
+              <Star className="w-3.5 h-3.5 fill-gold-text text-gold-text" />
               Customer Favorites
             </span>
             <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-foreground">
-              Popular <span className="text-secondary">Dishes</span>
+              Popular <span className="text-gold-text">Dishes</span>
             </h2>
           </div>
           <div className="hidden sm:flex gap-2">
@@ -163,7 +163,7 @@ const PopularItems = forwardRef<HTMLElement>((_, forwardedRef) => {
         >
           <div
             ref={scrollRef}
-            className="flex gap-5 md:gap-6 overflow-x-auto scrollbar-hide pb-4 -mx-4 px-4"
+            className="flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain scrollbar-hide pb-4 -mx-4 px-4 sm:gap-5 md:gap-6"
             style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
             onMouseEnter={() => { paused.current = true; if (resumeTimeout.current) clearTimeout(resumeTimeout.current); }}
             onMouseLeave={() => { paused.current = false; }}
@@ -171,7 +171,7 @@ const PopularItems = forwardRef<HTMLElement>((_, forwardedRef) => {
             {[...items, ...items, ...items].map((item, index) => (
               <div
                 key={`${item.id}-${index}`}
-                className="w-[170px] sm:w-[190px] md:w-[220px] lg:w-[240px] flex-shrink-0"
+                className="w-[min(170px,72vw)] shrink-0 snap-start sm:w-[190px] md:w-[220px] lg:w-[240px]"
               >
                 <Link
                   to={`/product/${item.id}`}
@@ -221,7 +221,7 @@ const PopularItems = forwardRef<HTMLElement>((_, forwardedRef) => {
                       </span>
                       <Button
                         size="sm"
-                        className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90 gap-1 sm:gap-1.5 text-xs sm:text-sm h-10 px-3 sm:px-4"
+                        className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90 gap-1 sm:gap-1.5 text-xs sm:text-sm min-h-11 px-3 sm:px-4"
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();

@@ -241,7 +241,7 @@ const ProductDetails = () => {
     return (
       <div className="min-h-screen bg-background">
         <Header />
-        <main className="pt-24 pb-16 container">
+        <main className="container pt-24 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-16">
           <div className="text-center py-12">
             <h1 className="text-2xl font-bold mb-4">Product Not Found</h1>
             <Link to="/menu">
@@ -299,7 +299,7 @@ const ProductDetails = () => {
             Back to Menu
           </Link>
 
-          <div className="grid lg:grid-cols-2 gap-12">
+          <div className="grid min-w-0 lg:grid-cols-2 gap-8 lg:gap-12">
             {/* Image Gallery */}
             <motion.div
               initial={{ opacity: 0, x: -30 }}
@@ -388,7 +388,7 @@ const ProductDetails = () => {
                 <span className="inline-block px-3 py-1 rounded-full bg-muted text-muted-foreground text-sm mb-3">
                   {item.category}
                 </span>
-                <h1 className="font-display text-4xl font-bold text-foreground mb-2">
+                <h1 className="break-words font-display text-3xl font-bold text-foreground mb-2 sm:text-4xl">
                   {item.name}
                 </h1>
                 {averageRating && (
@@ -415,7 +415,7 @@ const ProductDetails = () => {
                 {item.description || "A delicious dish prepared with the finest ingredients."}
               </p>
 
-              <div className="text-4xl font-display font-bold text-secondary">
+              <div className="text-4xl font-display font-bold text-gold-text">
                 ৳{item.price}
               </div>
 

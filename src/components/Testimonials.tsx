@@ -35,7 +35,7 @@ const Testimonials = () => {
   const isInView = useInView(ref, { once: true, margin: "-100px" });
 
   return (
-    <section id="testimonials" className="py-24 bg-gradient-warm" ref={ref}>
+    <section id="testimonials" className="scroll-mt-24 py-16 md:py-24 sm:scroll-mt-28 bg-gradient-warm" ref={ref}>
       <div className="container">
         {/* Section Header */}
         <motion.div
@@ -48,7 +48,7 @@ const Testimonials = () => {
             Testimonials
           </span>
           <h2 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-4">
-            What Our Guests <span className="text-secondary">Say</span>
+            What Our Guests <span className="text-gold-text">Say</span>
           </h2>
           <p className="text-muted-foreground text-lg">
             Don't just take our word for it — hear from our beloved patrons
@@ -56,14 +56,14 @@ const Testimonials = () => {
         </motion.div>
 
         {/* Testimonials Grid */}
-        <div className="grid md:grid-cols-3 gap-8">
+        <div className="grid gap-6 md:grid-cols-3 md:gap-8">
           {testimonials.map((testimonial, index) => (
             <motion.div
               key={testimonial.id}
               initial={{ opacity: 0, y: 30 }}
               animate={isInView ? { opacity: 1, y: 0 } : {}}
               transition={{ delay: 0.1 * index, duration: 0.5 }}
-              className="bg-card rounded-2xl p-8 shadow-elegant border border-border relative group hover:shadow-elegant-lg transition-all duration-300"
+              className="min-w-0 bg-card rounded-2xl p-6 sm:p-8 shadow-elegant border border-border relative group hover:shadow-elegant-lg transition-all duration-300"
             >
               {/* Quote Icon */}
               <div className="absolute -top-4 -left-4 w-10 h-10 rounded-full bg-secondary flex items-center justify-center shadow-lg">
@@ -73,7 +73,7 @@ const Testimonials = () => {
               {/* Stars */}
               <div className="flex gap-1 mb-4">
                 {[...Array(testimonial.rating)].map((_, i) => (
-                  <Star key={i} className="h-5 w-5 text-secondary fill-secondary" />
+                  <Star key={i} className="h-5 w-5 text-gold-text fill-gold-text" />
                 ))}
               </div>
 
@@ -106,7 +106,7 @@ const Testimonials = () => {
           <div className="inline-flex items-center gap-3 px-6 py-3 rounded-full bg-card border border-border shadow-elegant">
             <div className="flex gap-0.5">
               {[...Array(5)].map((_, i) => (
-                <Star key={i} className={`h-5 w-5 text-secondary ${i < 4 ? "fill-secondary" : "fill-none opacity-40"}`} />
+                <Star key={i} className={`h-5 w-5 text-gold-text ${i < 4 ? "fill-gold-text" : "fill-none opacity-40"}`} />
               ))}
             </div>
             <span className="font-semibold text-foreground">4.0/5</span>

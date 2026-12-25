@@ -1,5 +1,4 @@
-import { useEffect, lazy, Suspense } from "react";
-import { useLocation } from "react-router-dom";
+import { lazy, Suspense } from "react";
 import { Helmet } from "react-helmet-async";
 import Header from "@/components/Header";
 import Hero from "@/components/Hero";
@@ -34,18 +33,7 @@ const faqSchema = {
 };
 
 const Index = () => {
-  const location = useLocation();
-
-  useEffect(() => {
-    if (location.hash) {
-      const id = location.hash.slice(1);
-      // Wait for sections to mount
-      requestAnimationFrame(() => {
-        const el = document.getElementById(id);
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    }
-  }, [location.hash]);
+  // Hash scrolling is owned by App's ScrollToHash (retry + re-scroll).
 
   return (
     <div className="min-h-screen">

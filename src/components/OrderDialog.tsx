@@ -4,6 +4,9 @@ import BlurImage from "@/components/ui/blur-image";
 import { Minus, Plus, ShoppingBag } from "lucide-react";
 import { resolveImageUrl } from "@/lib/imageUrl";
 import { MAX_ITEM_QUANTITY, clampCartQuantity } from "@/lib/cart";
+import { Link } from "react-router-dom";
+import ShareDishButton from "@/components/ShareDishButton";
+import { dishSharePath } from "@/lib/dishShare";
 
 export interface OrderDialogItem {
   id: string;
@@ -48,13 +51,13 @@ const OrderDialog = ({
       className={
         // mobile-first: fit the screen, scroll only the body, keep actions pinned
         "flex max-h-[88dvh] w-[calc(100vw-1.5rem)] max-w-[22rem] flex-col gap-3 overflow-hidden rounded-2xl p-4 " +
-        "[&>button]:flex [&>button]:h-9 [&>button]:w-9 [&>button]:items-center [&>button]:justify-center " +
+        "[&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center " +
         "[&>button]:rounded-full [&>button]:bg-muted [&>button]:text-muted-foreground [&>button]:opacity-100 " +
         "[&>button]:transition-colors [&>button]:hover:bg-secondary/25 [&>button]:hover:text-foreground " +
         "sm:max-w-md sm:gap-4 sm:p-6"
       }
     >
-      <DialogHeader className="min-w-0 pr-9 text-left sm:pr-10">
+      <DialogHeader className="min-w-0 pr-12 text-left">
         <DialogTitle className="font-display text-xl leading-snug break-words sm:text-2xl">
           {item?.name}
         </DialogTitle>
@@ -78,7 +81,7 @@ const OrderDialog = ({
             )}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <span className="font-display text-xl font-bold text-secondary sm:text-2xl">
+              <span className="font-display text-xl font-bold text-gold-text sm:text-2xl">
                 ৳{item.price * quantity}
               </span>
               <div className="flex items-center gap-2 sm:gap-3">
@@ -141,6 +144,12 @@ const OrderDialog = ({
               className="h-11 w-full bg-primary text-primary-foreground"
             >
               {canOrder ? `Order Now - ৳${item.price * quantity}` : "Ordering closed"}
+            </Button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <ShareDishButton itemId={item.id} itemName={item.name} className="w-full" />
+            <Button asChild variant="ghost" className="min-h-11 w-full text-gold-text">
+              <Link to={dishSharePath(item.id)}>View dish page</Link>
             </Button>
           </div>
         </>
