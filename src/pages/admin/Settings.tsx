@@ -10,6 +10,9 @@ import { Switch } from '@/components/ui/switch';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { BkashLogo, NagadLogo, CashOnDeliveryIcon } from '@/components/PaymentLogos';
+import {
+  isValidBdMobile, normalizeBdMobile, isValidEmail, isValidHttpUrl, isValidPhone, isNonNegativeAmount,
+} from '@/lib/adminValidation';
 
 interface GeneralSettings {
   restaurant_name: string;
@@ -104,9 +107,36 @@ const Settings = () => {
       toast({ title: 'Settings did not load', description: 'Reload the page before saving, so existing settings are not overwritten.', variant: 'destructive' });
       return;
     }
-    if (key === 'general' && !(value as GeneralSettings).restaurant_name.trim()) {
-      toast({ title: 'Restaurant name is required', description: 'The name cannot be blank.', variant: 'destructive' });
-      return;
+    const invalid = (title: string, description: string) =>
+      toast({ title, description, variant: 'destructive' });
+    if (key === 'general') {
+      const g = value as GeneralSettings;
+      if (!g.restaurant_name.trim()) return invalid('Restaurant name is required', 'The name cannot be blank.');
+      if (g.phone.trim() && !isValidPhone(g.phone)) return invalid('Invalid phone number', 'Enter a valid phone number, e.g. 01863-339695.');
+      if (g.email.trim() && !isValidEmail(g.email)) return invalid('Invalid email', 'Enter a valid email address, e.g. info@restaurant.com.');
+      for (const [label, url] of [['Google Maps', g.google_maps_url], ['Facebook', g.facebook_url], ['Instagram', g.instagram_url], ['Twitter', g.twitter_url]] as const) {
+        if (url.trim() && !isValidHttpUrl(url)) return invalid(`Invalid ${label} link`, 'Links must start with https:// (or http://).');
+      }
+    }
+    if (key === 'payment_settings') {
+      const pay = value as PaymentSettings;
+      if (pay.bkash_number.trim() && !isValidBdMobile(pay.bkash_number))
+        return invalid('Invalid bKash number', 'bKash number must be 11 digits starting with 01, e.g. 01308697630.');
+      if (pay.nagad_number.trim() && !isValidBdMobile(pay.nagad_number))
+        return invalid('Invalid Nagad number', 'Nagad number must be 11 digits starting with 01, e.g. 01308697630.');
+      if (!pay.cod_enabled && !pay.bkash_number.trim() && !pay.nagad_number.trim())
+        return invalid('No payment method', 'Cash on Delivery is off and both bKash/Nagad numbers are empty — customers would have no way to pay. Add a number or turn COD on.');
+      value = {
+        ...pay,
+        bkash_number: normalizeBdMobile(pay.bkash_number.trim()),
+        nagad_number: normalizeBdMobile(pay.nagad_number.trim()),
+      };
+      setPayment(value as PaymentSettings);
+    }
+    if (key === 'delivery_settings') {
+      const d = value as DeliverySettings;
+      if (!isNonNegativeAmount(d.delivery_charge)) return invalid('Invalid delivery charge', 'Delivery charge cannot be negative.');
+      if (!isNonNegativeAmount(d.min_order_amount)) return invalid('Invalid minimum order', 'Minimum order amount cannot be negative.');
     }
     setIsSaving(true);
 
@@ -205,7 +235,7 @@ const Settings = () => {
                     id="phone"
                     value={general.phone}
                     onChange={(e) => setGeneral({ ...general, phone: e.target.value })}
-                    placeholder="+1 (555) 123-4567"
+                    placeholder="01863-339695"
                   />
                 </div>
                 <div className="space-y-2">
@@ -308,7 +338,12 @@ const Settings = () => {
                       value={payment.bkash_number}
                       onChange={(e) => setPayment({ ...payment, bkash_number: e.target.value })}
                       placeholder="01XXXXXXXXX"
+                      inputMode="numeric"
+                      aria-invalid={!!payment.bkash_number.trim() && !isValidBdMobile(payment.bkash_number)}
                     />
+                    {!!payment.bkash_number.trim() && !isValidBdMobile(payment.bkash_number) && (
+                      <p className="text-sm text-destructive">Must be 11 digits starting with 01.</p>
+                    )}
                   </div>
                 </div>
 
@@ -327,10 +362,20 @@ const Settings = () => {
                       value={payment.nagad_number}
                       onChange={(e) => setPayment({ ...payment, nagad_number: e.target.value })}
                       placeholder="01XXXXXXXXX"
+                      inputMode="numeric"
+                      aria-invalid={!!payment.nagad_number.trim() && !isValidBdMobile(payment.nagad_number)}
                     />
+                    {!!payment.nagad_number.trim() && !isValidBdMobile(payment.nagad_number) && (
+                      <p className="text-sm text-destructive">Must be 11 digits starting with 01.</p>
+                    )}
                   </div>
                 </div>
               </div>
+              {!payment.cod_enabled && !payment.bkash_number.trim() && !payment.nagad_number.trim() && (
+                <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-4 text-sm text-foreground" role="alert">
+                  <p><strong>Warning:</strong> Cash on Delivery is off and no bKash/Nagad number is set — customers would have no payment method at checkout. Saving is blocked until one method is available.</p>
+                </div>
+              )}
 
               <div className="border-t pt-6">
                 <div className="flex items-center justify-between">
@@ -389,6 +434,7 @@ const Settings = () => {
                       <Input
                         id="delivery_charge"
                         type="number"
+                        min={0}
                         value={delivery.delivery_charge}
                         onChange={(e) => setDelivery({ ...delivery, delivery_charge: parseInt(e.target.value) || 0 })}
                         placeholder="50"
@@ -399,6 +445,7 @@ const Settings = () => {
                       <Input
                         id="min_order_amount"
                         type="number"
+                        min={0}
                         value={delivery.min_order_amount}
                         onChange={(e) => setDelivery({ ...delivery, min_order_amount: parseInt(e.target.value) || 0 })}
                         placeholder="200"

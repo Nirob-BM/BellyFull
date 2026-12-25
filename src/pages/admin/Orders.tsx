@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Package,
@@ -41,6 +41,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { exportOrdersToCSV, exportOrdersToPDF, exportOrdersToJSON } from "@/lib/exportOrders";
+import { escapeIlikeTerm } from "@/lib/adminValidation";
+
+const PAGE_SIZE = 25;
+const EXPORT_CAP = 1000;
 
 interface OrderItem {
   id: string;
@@ -106,45 +110,109 @@ const Orders = () => {
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [totalCount, setTotalCount] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [isExporting, setIsExporting] = useState(false);
 
-  const fetchOrders = async () => {
+  // Search/filter run on the server, so they cover every order — not just
+  // the 25 rows on the current page.
+  const buildQuery = useCallback(
+    (withCount: boolean) => {
+      let query = supabase
+        .from("orders")
+        .select("*", withCount ? { count: "exact" } : undefined)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false });
+      if (statusFilter === "active") {
+        query = query.not("order_status", "in", '("delivered","rejected")');
+      } else if (statusFilter !== "all") {
+        query = query.eq("order_status", statusFilter as Order["order_status"]);
+      }
+      const term = escapeIlikeTerm(debouncedSearch);
+      if (term) {
+        query = query.or(
+          `user_name.ilike.%${term}%,user_phone.ilike.%${term}%,transaction_id.ilike.%${term}%`,
+        );
+      }
+      return query;
+    },
+    [debouncedSearch, statusFilter],
+  );
+
+  const fetchOrders = useCallback(async () => {
     setIsLoading(true);
-    const { data, error, count } = await supabase
-      .from("orders")
-      .select("*", { count: "exact" })
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(page * 25, page * 25 + 24);
+    const [{ data, error, count }, pending] = await Promise.all([
+      buildQuery(true).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1),
+      supabase.from("orders").select("id", { count: "exact", head: true }).eq("order_status", "pending"),
+    ]);
 
     if (error) {
       toast({ title: "Error", description: "Failed to fetch orders", variant: "destructive" });
     } else {
-      // Cast the data to our Order type
       const typedOrders = (data || []).map((order) => ({
         ...order,
         product_details: order.product_details as unknown as OrderItem[],
       })) as Order[];
       setOrders(typedOrders);
-      setHasNext((count || 0) > (page + 1) * 25);
+      setTotalCount(count || 0);
+      setHasNext((count || 0) > (page + 1) * PAGE_SIZE);
     }
+    if (!pending.error) setPendingCount(pending.count || 0);
     setIsLoading(false);
-  };
+    // toast identity changes every render; including it would refetch in a loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buildQuery, page]);
+
+  // Debounce typing, then search from the first page.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   useEffect(() => {
-    fetchOrders();
+    void fetchOrders();
+  }, [fetchOrders]);
 
-    // Real-time subscription
+  const fetchOrdersRef = useRef(fetchOrders);
+  fetchOrdersRef.current = fetchOrders;
+  useEffect(() => {
     const channel = supabase
       .channel("orders-realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, (payload) => {
-        fetchOrders();
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => {
+        void fetchOrdersRef.current();
       })
       .subscribe();
-
     return () => {
-      supabase.removeChannel(channel);
+      void supabase.removeChannel(channel);
     };
-  }, [page]);
+  }, []);
+
+  // Export every order matching the current search/filter (capped), not
+  // just the visible page.
+  const exportMatching = async (kind: "csv" | "pdf" | "json") => {
+    setIsExporting(true);
+    const { data, error } = await buildQuery(false).range(0, EXPORT_CAP - 1);
+    setIsExporting(false);
+    if (error || !data) {
+      toast({ title: "Export failed", description: "Could not load orders for export", variant: "destructive" });
+      return;
+    }
+    const rows = data as unknown as Parameters<typeof exportOrdersToCSV>[0];
+    if (kind === "csv") exportOrdersToCSV(rows);
+    else if (kind === "pdf") exportOrdersToPDF(rows);
+    else exportOrdersToJSON(rows);
+    toast({
+      title: "Exported",
+      description:
+        totalCount > EXPORT_CAP
+          ? `${EXPORT_CAP} of ${totalCount} matching orders exported (cap). Narrow the search/filter for the rest.`
+          : `${data.length} matching order(s) exported`,
+    });
+  };
 
   const sendNotification = async (order: Order, status: "approved" | "rejected", reason?: string) => {
     try {
@@ -217,8 +285,8 @@ const Orders = () => {
       toast({ title: "Error", description: "Failed to delete order", variant: "destructive" });
     } else {
       toast({ title: "Order Deleted", description: "Order has been permanently deleted" });
-      setOrders((current) => current.filter((o) => o.id !== orderId));
       setShowDeleteDialog(false);
+      void fetchOrders();
       setOrderToDelete(null);
     }
     setIsUpdating(false);
@@ -249,20 +317,7 @@ const Orders = () => {
     }
   };
 
-  const filteredOrders = orders.filter((order) => {
-    const matchesSearch =
-      order.user_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (order.transaction_id || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      order.user_phone.includes(searchQuery);
-    const matchesStatus =
-      statusFilter === "all" ||
-      (statusFilter === "active"
-        ? !["delivered", "rejected"].includes(order.order_status)
-        : order.order_status === statusFilter);
-    return matchesSearch && matchesStatus;
-  });
-
-  const pendingCount = orders.filter((o) => o.order_status === "pending").length;
+  const filteredOrders = orders;
 
   return (
     <div className="p-4 md:p-6 space-y-6 [&_button]:min-h-10">
@@ -282,35 +337,26 @@ const Orders = () => {
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" disabled={filteredOrders.length === 0}>
+              <Button variant="outline" disabled={totalCount === 0 || isExporting}>
                 <Download className="w-4 h-4 mr-2" />
                 Export
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
               <DropdownMenuItem
-                onClick={() => {
-                  exportOrdersToCSV(filteredOrders as unknown as Parameters<typeof exportOrdersToCSV>[0]);
-                  toast({ title: "Exported", description: "Orders exported to CSV" });
-                }}
+                onClick={() => void exportMatching("csv")}
               >
                 <FileSpreadsheet className="w-4 h-4 mr-2" />
                 Export as CSV
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => {
-                  exportOrdersToPDF(filteredOrders as unknown as Parameters<typeof exportOrdersToPDF>[0]);
-                  toast({ title: "Exported", description: "Orders exported to PDF" });
-                }}
+                onClick={() => void exportMatching("pdf")}
               >
                 <FileText className="w-4 h-4 mr-2" />
                 Export as PDF
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => {
-                  exportOrdersToJSON(filteredOrders as unknown as Parameters<typeof exportOrdersToJSON>[0]);
-                  toast({ title: "Exported", description: "Orders exported to JSON" });
-                }}
+                onClick={() => void exportMatching("json")}
               >
                 <FileJson className="w-4 h-4 mr-2" />
                 Export as JSON
@@ -347,7 +393,7 @@ const Orders = () => {
               key={status}
               variant={statusFilter === status ? "default" : "outline"}
               size="sm"
-              onClick={() => setStatusFilter(status)}
+              onClick={() => { setStatusFilter(status); setPage(0); }}
               className="capitalize h-10"
             >
               {status.replace(/_/g, " ")}
@@ -617,7 +663,7 @@ const Orders = () => {
           Prev
         </Button>
         <span className="text-sm text-muted-foreground">
-          Page {page + 1} · Search and export cover this page (25 orders)
+          Page {page + 1} · {totalCount} order(s) match — search, filter and export cover all of them
         </span>
         <Button variant="outline" disabled={!hasNext || isLoading} onClick={() => setPage((p) => p + 1)}>
           Next
@@ -626,8 +672,12 @@ const Orders = () => {
       <ConfirmDialog
         open={showDeleteDialog}
         onOpenChange={setShowDeleteDialog}
-        title="Delete order?"
-        description="This permanently deletes the order and cannot be undone."
+        title={orderToDelete ? `Delete ${orderToDelete.user_name}'s order?` : "Delete order?"}
+        description={
+          orderToDelete
+            ? `This permanently deletes the ৳${orderToDelete.total_amount} ${orderToDelete.order_status} order from ${orderToDelete.user_name} (${orderToDelete.user_phone}) and cannot be undone. The financial record will be gone.`
+            : "This permanently deletes the order and cannot be undone."
+        }
         loading={isUpdating}
         onConfirm={() => { if (orderToDelete) void deleteOrder(orderToDelete.id); }}
       />

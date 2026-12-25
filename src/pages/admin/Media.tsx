@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import { settingsValueReferencesUrl } from '@/lib/adminValidation';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -50,6 +51,7 @@ const Media = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteUsages, setDeleteUsages] = useState<string[] | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -125,10 +127,48 @@ const Media = () => {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+
+  // Where is this file referenced? Deleting an in-use image breaks the live site.
+  const findUsages = async (item: MediaItem): Promise<string[]> => {
+    const usages: string[] = [];
+    const countOf = async (label: string, query: PromiseLike<{ count: number | null; error: unknown }>) => {
+      const { count, error } = await query;
+      if (error) usages.push(`${label} (could not check — delete blocked for safety)`);
+      else if (count) usages.push(`${label} (${count})`);
+    };
+    await Promise.all([
+      countOf('menu item photos', supabase.from('menu_items').select('id', { count: 'exact', head: true }).eq('image_url', item.url)),
+      countOf('menu item galleries', supabase.from('menu_items').select('id', { count: 'exact', head: true }).contains('images', [item.url])),
+      countOf('category icons', supabase.from('categories').select('id', { count: 'exact', head: true }).eq('icon_url', item.url)),
+      countOf('blog post images', supabase.from('blog_posts').select('id', { count: 'exact', head: true }).eq('featured_image', item.url)),
+      countOf('event images', supabase.from('events').select('id', { count: 'exact', head: true }).eq('image_url', item.url)),
+    ]);
+    const { data: settings, error: settingsError } = await supabase.from('site_settings').select('key, value');
+    if (settingsError) usages.push('site settings (could not check — delete blocked for safety)');
+    else {
+      const keys = (settings || []).filter((row) => settingsValueReferencesUrl(row.value, item.url)).map((row) => row.key);
+      if (keys.length) usages.push(`site settings (${keys.join(', ')})`);
+    }
+    return usages;
+  };
+
+  const openDeleteDialog = async (item: MediaItem) => {
+    setDeleteId(item.id);
+    setDeleteUsages(null);
+    setDeleteUsages(await findUsages(item));
+  };
+
   const handleDelete = async () => {
     const item = media.find(m => m.id === deleteId);
     if (!item) return;
     setIsDeleting(true);
+    const usagesNow = await findUsages(item);
+    if (usagesNow.length > 0) {
+      setDeleteUsages(usagesNow);
+      setIsDeleting(false);
+      toast({ title: 'File is in use', description: `"${item.name}" is used by ${usagesNow.join(', ')}. Remove those references first.`, variant: 'destructive' });
+      return;
+    }
 
     // Remove the record first so the list never shows a file that no longer exists.
     const { error } = await supabase.from('media_library').delete().eq('id', item.id);
@@ -270,7 +310,7 @@ const Media = () => {
                     <Button size="icon" variant="secondary" onClick={() => copyToClipboard(item.url)}>
                       <Copy className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="destructive" onClick={() => setDeleteId(item.id)}>
+                    <Button size="icon" variant="destructive" onClick={() => void openDeleteDialog(item)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
@@ -325,7 +365,7 @@ const Media = () => {
                           <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0" aria-label="Copy link" onClick={() => copyToClipboard(item.url)}>
                             <Copy className="h-4 w-4" />
                           </Button>
-                          <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0" aria-label="Delete file" onClick={() => setDeleteId(item.id)}>
+                          <Button size="icon" variant="ghost" className="h-10 w-10 shrink-0" aria-label="Delete file" onClick={() => void openDeleteDialog(item)}>
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
                         </div>
@@ -342,10 +382,17 @@ const Media = () => {
       {/* Delete Confirmation */}
       <ConfirmDialog
         open={!!deleteId}
-        onOpenChange={(o) => !o && setDeleteId(null)}
-        title="Delete this file?"
-        description="This action cannot be undone. The file will be permanently deleted."
+        onOpenChange={(o) => { if (!o) { setDeleteId(null); setDeleteUsages(null); } }}
+        title={`Delete "${media.find((m) => m.id === deleteId)?.name ?? 'this file'}"?`}
+        description={
+          deleteUsages === null
+            ? 'Checking whether this file is used on the website…'
+            : deleteUsages.length > 0
+              ? `This file is still used by ${deleteUsages.join(', ')}. Deleting it would break those images, so delete is blocked. Remove the references first, then delete.`
+              : 'This file is not used anywhere we checked (menu items, categories, blog, events, site settings). It will be permanently deleted and cannot be undone.'
+        }
         loading={isDeleting}
+        confirmDisabled={deleteUsages === null || deleteUsages.length > 0}
         onConfirm={handleDelete}
       />
     </div>
