@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import ImageLightbox from "@/components/ImageLightbox";
-import DishDetailModal from "@/components/DishDetailModal";
+import DishDetailModal, { type DishDetail } from "@/components/DishDetailModal";
 import OrderDialog from "@/components/OrderDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -359,7 +359,7 @@ const MenuPage = () => {
     setIsDetailOpen(true);
   };
 
-  const handleDetailAddToCart = (item: MenuItem) => {
+  const handleDetailAddToCart = (item: DishDetail) => {
     if (!canOrder) {
       toast({
         title: "We're closed right now",
