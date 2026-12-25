@@ -51,7 +51,7 @@ interface DeliverySettings {
 }
 
 const defaultGeneral: GeneralSettings = {
-  restaurant_name: '',
+  restaurant_name: 'Belly Full',
   tagline: '',
   phone: '',
   email: '',
@@ -97,6 +97,7 @@ const Settings = () => {
   const [delivery, setDelivery] = useState<DeliverySettings>(defaultDelivery);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -108,11 +109,19 @@ const Settings = () => {
     const { data, error } = await supabase.from('site_settings').select('*');
 
     if (error) {
+      setLoadFailed(true);
       toast({ title: 'Error loading settings', description: error.message, variant: 'destructive' });
     } else if (data) {
+      setLoadFailed(false);
       data.forEach((setting) => {
         const value = setting.value as Record<string, unknown>;
-        if (setting.key === 'general') setGeneral({ ...defaultGeneral, ...value });
+        if (setting.key === 'general') setGeneral({
+          ...defaultGeneral, ...value,
+          restaurant_name: (value.restaurant_name as string) || (value.restaurantName as string) || defaultGeneral.restaurant_name,
+          google_maps_url: (value.google_maps_url as string) || (value.googleMapsUrl as string) || '',
+          facebook_url: (value.facebook_url as string) || (value.facebookUrl as string) || '',
+          instagram_url: (value.instagram_url as string) || (value.instagramUrl as string) || '',
+        });
         if (setting.key === 'seo') setSeo({ ...defaultSeo, ...value });
         if (setting.key === 'design') setDesign({ ...defaultDesign, ...value });
         if (setting.key === 'payment_settings') setPayment({ ...defaultPayment, ...value });
@@ -123,6 +132,14 @@ const Settings = () => {
   };
 
   const saveSettings = async (key: string, value: GeneralSettings | SeoSettings | DesignSettings | PaymentSettings | DeliverySettings) => {
+    if (loadFailed) {
+      toast({ title: 'Settings did not load', description: 'Reload the page before saving, so existing settings are not overwritten.', variant: 'destructive' });
+      return;
+    }
+    if (key === 'general' && !(value as GeneralSettings).restaurant_name.trim()) {
+      toast({ title: 'Restaurant name is required', description: 'The name cannot be blank.', variant: 'destructive' });
+      return;
+    }
     setIsSaving(true);
 
     const { data: existing } = await supabase
@@ -298,7 +315,7 @@ const Settings = () => {
               </div>
 
               <div className="flex justify-end">
-                <Button onClick={() => saveSettings('general', general)} disabled={isSaving}>
+                <Button onClick={() => saveSettings('general', general)} disabled={isSaving || loadFailed}>
                   {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
                   Save Changes
                 </Button>
@@ -361,7 +378,7 @@ const Settings = () => {
               </div>
 
               <div className="flex justify-end">
-                <Button onClick={() => saveSettings('seo', seo)} disabled={isSaving}>
+                <Button onClick={() => saveSettings('seo', seo)} disabled={isSaving || loadFailed}>
                   {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
                   Save Changes
                 </Button>
@@ -433,7 +450,7 @@ const Settings = () => {
               </div>
 
               <div className="flex justify-end">
-                <Button onClick={() => saveSettings('design', design)} disabled={isSaving}>
+                <Button onClick={() => saveSettings('design', design)} disabled={isSaving || loadFailed}>
                   {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
                   Save Changes
                 </Button>
@@ -511,7 +528,7 @@ const Settings = () => {
               </div>
 
               <div className="flex justify-end">
-                <Button onClick={() => saveSettings('payment_settings', payment)} disabled={isSaving}>
+                <Button onClick={() => saveSettings('payment_settings', payment)} disabled={isSaving || loadFailed}>
                   {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
                   Save Changes
                 </Button>
@@ -587,7 +604,7 @@ const Settings = () => {
               )}
 
               <div className="flex justify-end">
-                <Button onClick={() => saveSettings('delivery_settings', delivery)} disabled={isSaving}>
+                <Button onClick={() => saveSettings('delivery_settings', delivery)} disabled={isSaving || loadFailed}>
                   {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
                   Save Changes
                 </Button>
