@@ -4,13 +4,10 @@ import { writeFileSync } from "fs";
 import { resolve } from "path";
 import { createClient } from "@supabase/supabase-js";
 
-const BASE_URL = "https://bellyfull.lovable.app";
+const BASE_URL = (process.env.VITE_SITE_URL || "https://bellyfull.lovable.app").replace(/\/$/, "");
 
-const SUPABASE_URL =
-  process.env.VITE_SUPABASE_URL || "https://wzaxkzjxcgxnpyccjdqo.supabase.co";
-const SUPABASE_KEY =
-  process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind6YXhremp4Y2d4bnB5Y2NqZHFvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjcxODI1OTAsImV4cCI6MjA4Mjc1ODU5MH0.4_siiSe8aJlEKbn5dYyubEczCLxoRctFh7Wdkw6KhQM";
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL;
+const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 interface SitemapEntry {
   path: string;
@@ -34,6 +31,10 @@ const staticEntries: SitemapEntry[] = [
 ];
 
 async function getDynamicEntries(): Promise<SitemapEntry[]> {
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
+    console.warn("[sitemap] VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY not set; static entries only.");
+    return [];
+  }
   try {
     const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
     const { data, error } = await supabase
