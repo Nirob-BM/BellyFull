@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { RESTAURANT_PHONE_DISPLAY, RESTAURANT_PHONE_TEL } from "@/lib/siteConfig";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Menu, X, Phone, CalendarDays } from "lucide-react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
@@ -218,14 +219,14 @@ const Header = () => {
         {/* Desktop CTAs */}
         <div className="hidden lg:flex items-center gap-2 xl:gap-3">
           <a
-            href="tel:+8801863339695"
-            aria-label="Call Belly Full at 01863-339695"
+            href={`tel:${RESTAURANT_PHONE_TEL}`}
+            aria-label={`Call Belly Full at ${RESTAURANT_PHONE_DISPLAY}`}
             className={`hidden xl:flex items-center gap-2 rounded-md px-2 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
               isTransparent ? "text-primary-foreground/85 hover:text-primary-foreground" : "text-muted-foreground hover:text-primary"
             }`}
           >
             <Phone className="h-4 w-4" />
-            01863-339695
+            {RESTAURANT_PHONE_DISPLAY}
           </a>
           <Button
             variant="default"
@@ -303,11 +304,11 @@ const Header = () => {
               </div>
               <div className="mt-2 border-t border-border pt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <a
-                  href="tel:+8801863339695"
+                  href={`tel:${RESTAURANT_PHONE_TEL}`}
                   className="flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-muted-foreground hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Phone className="h-4 w-4" />
-                  01863-339695
+                  {RESTAURANT_PHONE_DISPLAY}
                 </a>
                 <Button
                   variant="default"
