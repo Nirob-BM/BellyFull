@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Clock, Save } from 'lucide-react';
+import { Clock, Save, Copy, Plus, Trash2, CalendarOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,6 +8,10 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import {
+  copyHoursToAll, parseHolidayClosures, addHoliday, formatDhakaDate,
+  type HolidayClosure,
+} from '@/lib/adminRemaining';
 
 interface OpeningHour {
   id: string;
@@ -33,11 +37,58 @@ const OpeningHours = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  const [holidays, setHolidays] = useState<HolidayClosure[]>([]);
+  const [holidayDate, setHolidayDate] = useState('');
+  const [holidayLabel, setHolidayLabel] = useState('');
+  const [holidayError, setHolidayError] = useState('');
+  const [isSavingHolidays, setIsSavingHolidays] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
     fetchHours();
+    void fetchHolidays();
   }, []);
+
+  const fetchHolidays = async () => {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', 'holiday_closures')
+      .maybeSingle();
+    if (!error) setHolidays(parseHolidayClosures(data?.value));
+  };
+
+  const saveHolidays = async (list: HolidayClosure[]) => {
+    setIsSavingHolidays(true);
+    const { error } = await supabase
+      .from('site_settings')
+      .upsert({ key: 'holiday_closures', value: { dates: list.map((h) => ({ date: h.date, label: h.label })) } }, { onConflict: 'key' });
+    setIsSavingHolidays(false);
+    if (error) {
+      toast({ title: 'Holiday not saved', description: error.message, variant: 'destructive' });
+      await fetchHolidays();
+      return false;
+    }
+    setHolidays(list);
+    return true;
+  };
+
+  const handleAddHoliday = async () => {
+    const { list, error } = addHoliday(holidays, holidayDate, holidayLabel);
+    if (error) { setHolidayError(error); return; }
+    setHolidayError('');
+    if (await saveHolidays(list)) {
+      setHolidayDate('');
+      setHolidayLabel('');
+      toast({ title: 'Holiday closure added', description: 'The restaurant will show closed on that date.' });
+    }
+  };
+
+  const handleRemoveHoliday = async (date: string) => {
+    if (await saveHolidays(holidays.filter((h) => h.date !== date))) {
+      toast({ title: 'Holiday closure removed' });
+    }
+  };
 
   const fetchHours = async () => {
     const { data, error } = await supabase
@@ -146,6 +197,22 @@ const OpeningHours = () => {
                       </Label>
                     </label>
 
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-10"
+                      disabled={isSaving}
+                      aria-label={`Copy ${hour.day_name} hours to all days`}
+                      title="Copy this day's hours to all days"
+                      onClick={() => {
+                        setHours((cur) => copyHoursToAll(cur, hour.id));
+                        toast({ title: 'Copied to all days', description: `${hour.day_name}'s hours now apply to every day. Press Save Changes to keep them.` });
+                      }}
+                    >
+                      <Copy className="h-4 w-4 mr-1" /> Copy to all
+                    </Button>
+
                     {!hour.is_closed && (
                       <div className="flex min-w-0 flex-1 items-center gap-2">
                         <Input
@@ -177,6 +244,74 @@ const OpeningHours = () => {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <CalendarOff className="h-5 w-5" />
+            Holiday Closures
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Special dates (Eid, Puja, maintenance…) when the restaurant stays closed
+            even if the weekly schedule says open. Saved immediately, separately
+            from the weekly hours above.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="space-y-1">
+              <Label htmlFor="holiday-date">Closed date</Label>
+              <Input
+                id="holiday-date"
+                type="date"
+                className="h-10"
+                value={holidayDate}
+                aria-invalid={!!holidayError}
+                aria-describedby={holidayError ? 'holiday-error' : undefined}
+                onChange={(e) => { setHolidayDate(e.target.value); setHolidayError(''); }}
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <Label htmlFor="holiday-label">Reason (optional)</Label>
+              <Input
+                id="holiday-label"
+                className="h-10"
+                placeholder="e.g. Eid holiday"
+                value={holidayLabel}
+                onChange={(e) => setHolidayLabel(e.target.value)}
+              />
+            </div>
+            <Button className="h-10" disabled={isSavingHolidays || !holidayDate} onClick={() => void handleAddHoliday()}>
+              <Plus className="h-4 w-4 mr-1" /> Add closure
+            </Button>
+          </div>
+          {holidayError && <p id="holiday-error" role="alert" className="text-sm text-destructive">{holidayError}</p>}
+          {holidays.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No holiday closures set.</p>
+          ) : (
+            <ul className="space-y-2">
+              {holidays.map((h) => (
+                <li key={h.date} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                  <span className="min-w-0 break-words">
+                    <strong>{formatDhakaDate(h.date)}</strong>
+                    {h.label ? <span className="text-muted-foreground"> — {h.label}</span> : null}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-10 text-destructive"
+                    disabled={isSavingHolidays}
+                    aria-label={`Remove holiday closure on ${h.date}`}
+                    onClick={() => void handleRemoveHoliday(h.date)}
+                  >
+                    <Trash2 className="h-4 w-4 mr-1" /> Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 };

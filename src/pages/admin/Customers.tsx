@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { runActiveQuery, withDeletedFilter } from "@/lib/softDelete";
+import { sortCustomers, type CustomerSort } from "@/lib/adminRemaining";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -41,6 +42,7 @@ const Customers = () => {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Customer | null>(null);
   const [page, setPage] = useState(0);
+  const [sort, setSort] = useState<CustomerSort>("spent");
   useEffect(() => {
     let alive = true;
     const load = async () => {
@@ -96,8 +98,11 @@ const Customers = () => {
     });
     return [...grouped.values()];
   }, [orders]);
-  const filtered = customers.filter((c) =>
-    `${c.name} ${c.phone} ${c.email}`.toLowerCase().includes(search.toLowerCase()),
+  const filtered = sortCustomers(
+    customers.filter((c) =>
+      `${c.name} ${c.phone} ${c.email}`.toLowerCase().includes(search.toLowerCase()),
+    ),
+    sort,
   );
   const PAGE_SIZE = 50;
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -157,12 +162,33 @@ const Customers = () => {
           </Button>
         </div>
       </div>
-      <Input
-        aria-label="Search customers"
-        placeholder="Search name, phone or email…"
-        value={search}
-        onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="flex-1">
+          <label htmlFor="customer-search" className="text-sm font-medium">Search</label>
+          <Input
+            id="customer-search"
+            aria-label="Search customers"
+            placeholder="Search name, phone or email…"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(0); }}
+          />
+        </div>
+        <div>
+          <label htmlFor="customer-sort" className="text-sm font-medium">Sort by</label>
+          <select
+            id="customer-sort"
+            aria-label="Sort customers"
+            className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-48"
+            value={sort}
+            onChange={(e) => { setSort(e.target.value as CustomerSort); setPage(0); }}
+          >
+            <option value="spent">Total spent</option>
+            <option value="orders">Order count</option>
+            <option value="last">Last order</option>
+            <option value="name">Name</option>
+          </select>
+        </div>
+      </div>
       {loading ? (
         <p role="status">Loading customers…</p>
       ) : (
@@ -207,7 +233,7 @@ const Customers = () => {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((c) => (
+                {paged.map((c) => (
                   <tr key={c.key} className="border-b">
                     <td className="p-3">{c.name}</td>
                     <td className="p-3">{c.phone || "—"}</td>

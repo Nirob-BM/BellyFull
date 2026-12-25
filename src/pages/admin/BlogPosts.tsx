@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { generateSlug } from '@/lib/slug';
+import { slugForTitle, uniqueSlug, formatDhakaDate, dhakaDayKey } from '@/lib/adminRemaining';
 import { motion } from 'framer-motion';
 import { Plus, Pencil, Trash2, Eye, EyeOff, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -105,9 +106,22 @@ const BlogPosts = () => {
     setTitleError('');
     setIsSaving(true);
 
+    // Slug rules: a published post keeps its slug (title edits must not break
+    // the live URL); Bangla-only titles fall back to post-<date>; duplicates
+    // get -2/-3 suffixes instead of colliding.
+    const slugTouched = formData.slug.trim() && formData.slug.trim() !== editingPost?.slug;
+    const baseSlug = editingPost?.is_published && !slugTouched
+      ? editingPost.slug
+      : generateSlug(formData.slug) || slugForTitle(title, dhakaDayKey(new Date()).replace(/-/g, ''));
+    const slug = uniqueSlug(
+      baseSlug,
+      posts.filter((p) => p.id !== editingPost?.id).map((p) => p.slug),
+    );
+    if (slug !== formData.slug) setFormData((cur) => ({ ...cur, slug }));
+
     const postData = {
       title,
-      slug: formData.slug || generateSlug(title),
+      slug,
       content: formData.content || null,
       excerpt: formData.excerpt || null,
       featured_image: formData.featured_image || null,
@@ -245,7 +259,7 @@ const BlogPosts = () => {
                       </div>
                       <p className="text-sm text-muted-foreground line-clamp-2">{post.excerpt}</p>
                       <p className="text-xs text-muted-foreground mt-2">
-                        Created: {new Date(post.created_at).toLocaleDateString()}
+                        Created: {formatDhakaDate(post.created_at)}
                       </p>
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-2">
@@ -290,10 +304,12 @@ const BlogPosts = () => {
                 id="title"
                 value={formData.title}
                 onChange={(e) => {
-                  setFormData({ 
-                    ...formData, 
+                  // Only auto-fill the slug for a brand-new post. Editing an
+                  // existing (especially published) post must not rewrite its URL.
+                  setFormData({
+                    ...formData,
                     title: e.target.value,
-                    slug: generateSlug(e.target.value),
+                    slug: editingPost ? formData.slug : slugForTitle(e.target.value, dhakaDayKey(new Date()).replace(/-/g, '')),
                   });
                   setTitleError('');
                 }}
@@ -309,9 +325,15 @@ const BlogPosts = () => {
               <Label htmlFor="slug">URL Slug</Label>
               <Input
                 id="slug"
+                aria-describedby="slug-hint"
                 value={formData.slug}
                 onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
               />
+              <p id="slug-hint" className="text-xs text-muted-foreground">
+                {editingPost?.is_published
+                  ? 'This post is published — changing the slug changes its live URL. Leave it as-is unless you mean to.'
+                  : 'Auto-filled from the title. Bangla-only titles get a post-date slug. Duplicates get a number suffix.'}
+              </p>
             </div>
 
             <div className="space-y-2">

@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { ToastAction } from '@/components/ui/toast';
 import { runActiveQuery, softDeleteRow, restoreRow, withDeletedFilter, SOFT_DELETE_SQL_HINT, type SoftDeleteClient } from '@/lib/softDelete';
+import { dhakaDayKey, formatDhakaDate, formatTime12, type ReservationTab } from '@/lib/adminRemaining';
 
 interface Reservation {
   id: string;
@@ -38,6 +39,8 @@ const Reservations = () => {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [tab, setTab] = useState<ReservationTab>('today');
+  const [tabCounts, setTabCounts] = useState<Record<ReservationTab, number | null>>({ today: null, upcoming: null, past: null });
   const busyIds = useRef(new Set<string>());
   const nextOffset = useRef(0);
   const fetching = useRef(false);
@@ -45,8 +48,9 @@ const Reservations = () => {
 
   useEffect(() => {
     fetchReservations();
+    void fetchTabCounts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showDeleted]);
+  }, [showDeleted, tab]);
 
   const fetchReservations = async (append = false) => {
     if (fetching.current) return;
@@ -54,12 +58,16 @@ const Reservations = () => {
     if (append) setIsLoadingMore(true);
     const offset = append ? nextOffset.current : 0;
     // Newest dates first so upcoming bookings are always on the first page.
+    const todayKey = dhakaDayKey(new Date());
     const { data, error } = await runActiveQuery((apply) => {
-      const q = supabase
-        .from('reservations')
-        .select('*')
-        .order('date', { ascending: false })
-        .order('time', { ascending: true })
+      let q = supabase.from('reservations').select('*');
+      // Today/Upcoming/Past by Asia/Dhaka calendar day, filtered server-side.
+      if (tab === 'today') q = q.eq('date', todayKey);
+      else if (tab === 'upcoming') q = q.gt('date', todayKey);
+      else q = q.lt('date', todayKey);
+      q = q
+        .order('date', { ascending: tab !== 'past' })
+        .order('time', { ascending: tab !== 'past' })
         .order('id', { ascending: true });
       return (apply ? withDeletedFilter(q, showDeleted ? 'deleted' : 'active') : q)
         .range(offset, offset + PAGE_SIZE - 1);
@@ -76,6 +84,24 @@ const Reservations = () => {
     fetching.current = false;
     setIsLoading(false);
     setIsLoadingMore(false);
+  };
+
+  const fetchTabCounts = async () => {
+    const todayKey = dhakaDayKey(new Date());
+    const countFor = (t: ReservationTab) =>
+      runActiveQuery((apply) => {
+        let q = supabase.from('reservations').select('id', { count: 'exact', head: true });
+        if (t === 'today') q = q.eq('date', todayKey);
+        else if (t === 'upcoming') q = q.gt('date', todayKey);
+        else q = q.lt('date', todayKey);
+        return apply ? withDeletedFilter(q, showDeleted ? 'deleted' : 'active') : q;
+      });
+    const [today, upcoming, past] = await Promise.all([countFor('today'), countFor('upcoming'), countFor('past')]);
+    setTabCounts({
+      today: today.error ? null : today.count ?? 0,
+      upcoming: upcoming.error ? null : upcoming.count ?? 0,
+      past: past.error ? null : past.count ?? 0,
+    });
   };
 
   const sendNotification = async (reservation: Reservation, status: string) => {
@@ -185,6 +211,23 @@ const Reservations = () => {
         <p className="text-muted-foreground">Manage table reservations</p>
       </div>
 
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Reservation date tabs">
+        {([['today', 'Today'], ['upcoming', 'Upcoming'], ['past', 'Past']] as [ReservationTab, string][]).map(([value, label]) => (
+          <Button
+            key={value}
+            role="tab"
+            aria-selected={tab === value}
+            aria-pressed={tab === value}
+            className="h-10"
+            variant={tab === value ? 'default' : 'outline'}
+            onClick={() => setTab(value)}
+          >
+            {label}{tabCounts[value] !== null ? ` (${tabCounts[value]})` : ''}
+          </Button>
+        ))}
+        <span className="self-center text-sm text-muted-foreground">Dates in Asia/Dhaka</span>
+      </div>
+
       <div className="flex flex-col sm:flex-row gap-4">
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -206,6 +249,7 @@ const Reservations = () => {
               key={status}
               className="h-10"
               variant={statusFilter === status ? 'default' : 'outline'}
+              aria-pressed={statusFilter === status}
               onClick={() => setStatusFilter(status)}
             >
               {status.charAt(0).toUpperCase() + status.slice(1)}
@@ -218,7 +262,7 @@ const Reservations = () => {
         <div className="text-center py-12">Loading...</div>
       ) : filteredReservations.length === 0 ? (
         <Card>
-          <CardContent className="py-12 text-center text-muted-foreground">No reservations found</CardContent>
+          <CardContent className="py-12 text-center text-muted-foreground">No {tab} reservations found</CardContent>
         </Card>
       ) : (
         <div className="grid gap-4">
@@ -243,11 +287,11 @@ const Reservations = () => {
                         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
                           <div className="flex items-center gap-2 text-muted-foreground">
                             <CalendarDays className="h-4 w-4" />
-                            {new Date(res.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                            {formatDhakaDate(res.date)}
                           </div>
                           <div className="flex items-center gap-2 text-muted-foreground">
                             <Clock className="h-4 w-4" />
-                            {res.time}
+                            {formatTime12(res.time)}
                           </div>
                           <div className="flex items-center gap-2 text-muted-foreground">
                             <Users className="h-4 w-4" />

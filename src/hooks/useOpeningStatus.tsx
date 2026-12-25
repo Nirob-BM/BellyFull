@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  parseHolidayClosures, holidayOn, dhakaDayKey, addDaysToKey,
+  type HolidayClosure,
+} from "@/lib/adminRemaining";
 
 export interface OpeningHourRow {
   day_of_week: number;
@@ -95,6 +99,7 @@ export interface OpeningStatus {
 
 export const useOpeningStatus = (): OpeningStatus => {
   const [hours, setHours] = useState<OpeningHourRow[]>([]);
+  const [holidays, setHolidays] = useState<HolidayClosure[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [now, setNow] = useState(() => new Date());
 
@@ -108,6 +113,16 @@ export const useOpeningStatus = (): OpeningStatus => {
       if (!active) return;
       if (error) console.error("Error fetching opening hours:", error);
       setHours((data as OpeningHourRow[]) || []);
+      // Holiday closures live in site_settings (public-read after the
+      // item-6 SQL adds the key to the allowlist; before that this simply
+      // returns nothing for visitors and weekly hours apply as before).
+      const { data: holidayRow } = await supabase
+        .from("site_settings")
+        .select("value")
+        .eq("key", "holiday_closures")
+        .maybeSingle();
+      if (!active) return;
+      setHolidays(parseHolidayClosures(holidayRow?.value));
       setIsLoading(false);
     };
     fetchHours();
@@ -117,6 +132,11 @@ export const useOpeningStatus = (): OpeningStatus => {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "opening_hours" },
+        () => fetchHours()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "site_settings" },
         () => fetchHours()
       )
       .subscribe();
@@ -140,6 +160,9 @@ export const useOpeningStatus = (): OpeningStatus => {
 
   return useMemo(() => {
     const { day: todayIndex, minutes } = getLocalNow(now);
+    const todayKey = dhakaDayKey(now);
+    const todayHoliday = holidayOn(todayKey, holidays);
+    const yesterdayHoliday = holidayOn(addDaysToKey(todayKey, -1), holidays);
     const byDay = new Map<number, OpeningHourRow>();
     hours.forEach((h) => byDay.set(h.day_of_week, h));
 
@@ -158,10 +181,10 @@ export const useOpeningStatus = (): OpeningStatus => {
 
     let isOpen = false;
     let closesAt: number | null = null;
-    if (today && minutes >= today.open && minutes < today.close) {
+    if (!todayHoliday && today && minutes >= today.open && minutes < today.close) {
       isOpen = true;
       closesAt = today.close;
-    } else if (yesterday && yesterday.close > 1440 && minutes < yesterday.close - 1440) {
+    } else if (!yesterdayHoliday && yesterday && yesterday.close > 1440 && minutes < yesterday.close - 1440) {
       // Still inside last night's late window.
       isOpen = true;
       closesAt = yesterday.close - 1440;
@@ -169,8 +192,9 @@ export const useOpeningStatus = (): OpeningStatus => {
 
     let nextOpeningLabel: string | null = null;
     if (!isOpen && hours.length > 0) {
-      for (let offset = 0; offset < 8; offset++) {
+      for (let offset = 0; offset < 14; offset++) {
         const dayIndex = (todayIndex + offset) % 7;
+        if (holidayOn(addDaysToKey(todayKey, offset), holidays)) continue;
         const w = windowFor(dayIndex);
         if (!w) continue;
         if (offset === 0 && minutes >= w.open) continue;
@@ -186,8 +210,9 @@ export const useOpeningStatus = (): OpeningStatus => {
     }
 
     const todayRow = byDay.get(todayIndex);
-    const todayLabel =
-      !todayRow || todayRow.is_closed
+    const todayLabel = todayHoliday
+      ? `Closed today${todayHoliday.label ? ` (${todayHoliday.label})` : " (holiday)"}`
+      : !todayRow || todayRow.is_closed
         ? "Closed today"
         : formatRange(todayRow.open_time, todayRow.close_time);
 
@@ -200,5 +225,5 @@ export const useOpeningStatus = (): OpeningStatus => {
       nextOpeningLabel,
       closingLabel: isOpen && closesAt !== null ? `Closes at ${formatMinutes(closesAt)}` : null,
     };
-  }, [hours, isLoading, now]);
+  }, [hours, holidays, isLoading, now]);
 };
