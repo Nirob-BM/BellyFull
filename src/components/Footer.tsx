@@ -9,7 +9,7 @@ import { GOOGLE_REVIEW_URL } from "./GoogleReviewCTA";
 const Footer = () => {
   const [appModalOpen, setAppModalOpen] = useState(false);
   const { settings } = useSiteSettings();
-  const { hours: openingHours } = useOpeningHours();
+  const { hours: openingHours, isLoading: hoursLoading } = useOpeningHours();
 
   // Group consecutive days with same hours for cleaner display
   const groupedHours = openingHours.reduce<{ days: string; hours: string }[]>((acc, curr, i, arr) => {
@@ -24,10 +24,7 @@ const Footer = () => {
     return acc;
   }, []);
 
-  const displayHours = groupedHours.length > 0 ? groupedHours : [
-    { days: "Saturday - Thursday", hours: "11AM - 11PM" },
-    { days: "Friday", hours: "3PM - 11PM" },
-  ];
+  const displayHours = groupedHours;
 
   return (
     <footer className="bg-primary text-primary-foreground">
@@ -35,7 +32,7 @@ const Footer = () => {
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-12">
           {/* Brand Column */}
           <div className="lg:col-span-1">
-            <a href="#home" className="flex items-center gap-3 mb-6">
+            <a href="/#home" className="flex items-center gap-3 mb-6">
               <img
                 src={logo}
                 alt={`${settings.general.restaurantName} Logo`}
@@ -86,12 +83,12 @@ const Footer = () => {
             <h3 className="font-display text-lg font-semibold mb-6">Quick Links</h3>
             <ul className="space-y-3">
               {[
-                { name: "Home", href: "#home" },
-                { name: "About Us", href: "#about" },
-                { name: "Our Menu", href: "#menu" },
-                { name: "Reservations", href: "#reservation" },
-                { name: "Reviews", href: "#testimonials" },
-                { name: "FAQ", href: "#faq" },
+                { name: "Home", href: "/#home" },
+                { name: "About Us", href: "/#about" },
+                { name: "Our Menu", href: "/menu" },
+                { name: "Reservations", href: "/#reservation" },
+                { name: "Reviews", href: "/#testimonials" },
+                { name: "FAQ", href: "/#faq" },
               ].map((link) => (
                 <li key={link.name}>
                   <a
@@ -102,6 +99,7 @@ const Footer = () => {
                   </a>
                 </li>
               ))}
+              <li><Link to="/track-order" className="text-primary-foreground/70 hover:text-secondary transition-colors">Track Order</Link></li>
               <li>
                 <Link to="/blog" className="text-primary-foreground/70 hover:text-secondary transition-colors">
                   Blog
@@ -129,6 +127,7 @@ const Footer = () => {
           <div>
             <h3 className="font-display text-lg font-semibold mb-6">Opening Hours</h3>
             <ul className="space-y-3 text-primary-foreground/70">
+              {hoursLoading && <li className="text-primary-foreground/60">Loading hours…</li>}
               {displayHours.map((item, index) => (
                 <li key={index} className="flex justify-between">
                   <span>{item.days}</span>
@@ -156,7 +155,7 @@ const Footer = () => {
                 >
                   <MapPin className="h-5 w-5 mt-0.5 flex-shrink-0" />
                   <span>
-                    {settings.general.address.split(",").slice(0, 2).join(",")}
+                    {settings.general.address}
                   </span>
                 </a>
               </li>
@@ -187,14 +186,7 @@ const Footer = () => {
       <div className="border-t border-primary-foreground/10">
         <div className="container py-6 flex flex-col md:flex-row items-center justify-between gap-4">
           <p className="text-sm text-primary-foreground/60">
-            <Link
-              to="/69"
-              aria-label="Open the Belly Full admin dashboard"
-              title="Admin dashboard"
-              className="inline-flex h-5 w-5 items-center justify-center rounded-sm font-semibold text-primary-foreground/80 transition-colors hover:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-            >
-              ©
-            </Link>{" "}
+            © 
             {new Date().getFullYear()} {settings.general.restaurantName}. All rights reserved.
           </p>
           <p className="text-sm text-primary-foreground/60">

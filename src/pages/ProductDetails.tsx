@@ -35,6 +35,8 @@ import dishFish from "@/assets/dish-fish.jpg";
 import dishVegetable from "@/assets/dish-vegetable.jpg";
 import dishCoffee from "@/assets/dish-coffee.jpg";
 import dishBurger from "@/assets/dish-burger.jpg";
+import { useOpeningStatus } from "@/hooks/useOpeningStatus";
+import { applyDishConsistency } from "@/lib/dishConsistency";
 
 const getFallbackImage = (name: string, category: string): string => {
   const lowerName = name.toLowerCase();
@@ -80,6 +82,8 @@ interface Review {
 const ProductDetails = () => {
   const { id } = useParams<{ id: string }>();
   const [item, setItem] = useState<MenuItem | null>(null);
+  const { isOpen: isRestaurantOpen, isLoading: hoursLoading } = useOpeningStatus();
+  const canOrder = hoursLoading || isRestaurantOpen;
   const [reviews, setReviews] = useState<Review[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [quantity, setQuantity] = useState(1);
@@ -108,7 +112,7 @@ const ProductDetails = () => {
     if (error) {
       console.error('Error fetching product:', error);
     } else {
-      setItem(data);
+      setItem(data ? applyDishConsistency(data) : data);
     }
     setIsLoading(false);
   };
@@ -440,11 +444,11 @@ const ProductDetails = () => {
                 </div>
                 <Button 
                   size="lg" 
-                  onClick={handleAddToCart}
+                  onClick={handleAddToCart} disabled={!canOrder}
                   className="flex-1 bg-primary text-primary-foreground"
                 >
                   <ShoppingBag className="h-5 w-5 mr-2" />
-                  Add to Order - ৳{item.price * quantity}
+                  {canOrder ? `Add to Order - ৳${item.price * quantity}` : "Closed — ordering unavailable"}
                 </Button>
               </div>
               {quantity >= 20 && (

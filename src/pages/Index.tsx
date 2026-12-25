@@ -24,7 +24,7 @@ const faqSchema = {
   "@context": "https://schema.org",
   "@type": "FAQPage",
   mainEntity: [
-    { "@type": "Question", name: "Do you accept reservations?", acceptedAnswer: { "@type": "Answer", text: "Yes — book through our website, call 01863-339695, or visit. We confirm reservations within 2 hours." } },
+    { "@type": "Question", name: "Do you accept reservations?", acceptedAnswer: { "@type": "Answer", text: "Yes — book through our website, call 01863-339695, or visit. We confirm reservations as soon as possible during opening hours." } },
     { "@type": "Question", name: "What dietary options do you offer?", acceptedAnswer: { "@type": "Answer", text: "We offer vegetarian and vegan-friendly options and can accommodate most allergies with advance notice." } },
     { "@type": "Question", name: "Is parking available?", acceptedAnswer: { "@type": "Answer", text: "Yes, parking is available near the restaurant and on Rothkhola Road." } },
     { "@type": "Question", name: "Do you offer takeaway and delivery?", acceptedAnswer: { "@type": "Answer", text: "Yes — takeaway and delivery within Kishoreganj city. Minimum order applies for delivery." } },

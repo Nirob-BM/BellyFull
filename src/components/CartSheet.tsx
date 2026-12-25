@@ -16,9 +16,9 @@ const CartSheet = () => {
   const [open, setOpen] = useState(false);
 
   // Hide the floating cart on the checkout page — the order is already in review there.
-  if (location.pathname === '/checkout') return null;
+  if (location.pathname === '/checkout' || location.pathname.startsWith('/69')) return null;
 
-  if (totalItems === 0) return null;
+  
 
   const handleCheckout = () => {
     if (!canOrder) return;
@@ -32,8 +32,8 @@ const CartSheet = () => {
         <SheetTrigger asChild>
           <Button size="lg" className="shadow-lg rounded-full px-6 gap-3">
             <ShoppingCart className="w-5 h-5" />
-            <span>{totalItems} items</span>
-            <span className="font-bold">৳{totalAmount.toFixed(0)}</span>
+            <span>{totalItems === 0 ? "Cart" : `${totalItems} items`}</span>
+            {totalItems > 0 && <span className="font-bold">৳{totalAmount.toFixed(0)}</span>}
           </Button>
         </SheetTrigger>
         <SheetContent side="bottom" className="h-auto max-h-[60vh] rounded-t-3xl">

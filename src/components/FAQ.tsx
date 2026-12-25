@@ -11,7 +11,7 @@ import {
 const faqs = [
   {
     question: "Do you accept reservations?",
-    answer: "Yes! We highly recommend making reservations, especially for weekends and special occasions. You can book a table through our website, call us at 01863-339695, or visit us in person. We confirm all reservations within 2 hours.",
+    answer: "Yes! We highly recommend making reservations, especially for weekends and special occasions. You can book a table through our website, call us at 01863-339695, or visit us in person. We will confirm your reservation as soon as possible during opening hours.",
   },
   {
     question: "What dietary options do you offer?",

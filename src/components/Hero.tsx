@@ -112,8 +112,8 @@ const Hero = () => {
           >
             {[
               { value: "4.0★", label: "Google Rating" },
-              { value: "224", label: "Google Reviews" },
-              { value: "3", label: "Cuisines" },
+              { value: "222", label: "Google Reviews" },
+              { value: "11", label: "Dishes" },
             ].map((stat) => (
               <div key={stat.label} className="text-center min-w-[80px]">
                 <div className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-secondary">{stat.value}</div>

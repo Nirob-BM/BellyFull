@@ -125,8 +125,8 @@ const Reservation = () => {
               {[
                 { icon: Calendar, title: "Flexible Booking", desc: "Reserve up to 30 days in advance" },
                 { icon: Users, title: "Any Party Size", desc: "From intimate dinners to large groups" },
-                { icon: Clock, title: "Quick Confirmation", desc: "Get confirmed within 2 hours" },
-                { icon: Phone, title: "24/7 Support", desc: "Call us anytime for assistance" },
+                { icon: Clock, title: "Quick Confirmation", desc: "Confirmed as soon as possible in opening hours" },
+                { icon: Phone, title: "Phone Support", desc: "Call us during opening hours" },
               ].map((feature) => (
                 <div key={feature.title} className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-lg bg-secondary/20 flex items-center justify-center flex-shrink-0">

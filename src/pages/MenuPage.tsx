@@ -36,6 +36,7 @@ import dishFish from "@/assets/dish-fish.jpg";
 import dishVegetable from "@/assets/dish-vegetable.jpg";
 import dishCoffee from "@/assets/dish-coffee.jpg";
 import dishBurger from "@/assets/dish-burger.jpg";
+import { applyDishConsistencyList } from "@/lib/dishConsistency";
 
 // Map categories/keywords to fallback images
 const getFallbackImage = (name: string, category: string): string => {
@@ -226,7 +227,7 @@ const MenuPage = () => {
     if (menuResult.error) {
       console.error('Error fetching menu items:', menuResult.error);
     } else {
-      setMenuItems(menuResult.data || []);
+      setMenuItems(applyDishConsistencyList(menuResult.data || []));
     }
     setIsLoading(false);
   };
@@ -544,12 +545,12 @@ const MenuPage = () => {
           {item.description}
         </p>
         <Button
-          onClick={() => handleItemClick(item)}
+          onClick={() => handleItemClick(item)} disabled={!canOrder} aria-disabled={!canOrder} title={!canOrder ? closedReason : undefined}
           size="sm"
           className="w-full bg-primary hover:bg-primary/90 text-primary-foreground sm:text-sm transition-all duration-200 hover:shadow-lg hover:shadow-primary/25 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
         >
           <ShoppingBag className="h-4 w-4 mr-2" />
-          Order Now
+          {canOrder ? "Order Now" : "Closed — ordering unavailable"}
         </Button>
       </div>
     </motion.div>
