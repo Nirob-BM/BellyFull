@@ -31,7 +31,7 @@ const Reviews = () => {
   };
   return (
     <div className="p-6 space-y-4">
-      <h1 className="text-2xl font-bold">Reviews</h1>
+      <h1 className="text-2xl font-bold">Reviews <span className="ml-2 align-middle rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-muted-foreground">{reviews.length}</span></h1>
       <p className="text-muted-foreground">New reviews stay hidden until you approve them.</p>
       {reviews.length === 0 && <p>No reviews yet.</p>}
       {reviews.map((r) => (

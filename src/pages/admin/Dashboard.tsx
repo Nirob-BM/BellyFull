@@ -3,7 +3,11 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Search, Globe, FileCode, ExternalLink } from "lucide-react";
+import {
+  Search, Globe, FileCode, ExternalLink, ShoppingBag, CalendarDays, Mail,
+  ArrowRight, Banknote, BarChart3, ShoppingCart, UtensilsCrossed, RefreshCw,
+} from "lucide-react";
+import { formatPctChange } from "@/lib/dashboardStats";
 import {
   BarChart,
   Bar,
@@ -33,13 +37,24 @@ type Booking = {
   status: string;
   created_at: string;
 };
+type RecentOrder = {
+  id: string; created_at: string; order_status: string;
+  total_amount: number; user_name: string | null; product_details: unknown;
+};
 type Stats = {
   totalOrders: number; pendingOrders: number; totalReservations: number;
   menu: number; messages: number; events: number; posts: number;
   revenue: [number, number, number];
   daily: { day: string; sales: number; reservations: number }[];
   statusCounts: Record<string, number>;
-  best: { name: string; quantity: number }[];
+  best: { name: string; quantity: number; category?: string; price?: number; image_url?: string | null }[];
+  todayReservations: number;
+  nextReservation: { name: string; time: string; guests: number } | null;
+  pendingReservations: number;
+  recentOrders: RecentOrder[];
+  prevRevenue: (number | null)[];
+  menuTotal: number;
+  menuInactive: number;
   categories: { name: string; count: number }[];
   recentReservations: Booking[];
 };
@@ -92,6 +107,92 @@ const Dashboard = () => {
       }
       running = true;
       try {
+        // Supplemental real data the aggregate RPC does not return:
+        // recent orders, today's reservations, previous-period revenue,
+        // menu totals and best-seller details. Failures degrade to
+        // empty / "—" instead of failing the whole dashboard.
+        const todayKey = dayKey(new Date());
+        const calDay = (offset: number) => {
+          const d = new Date(`${todayKey}T00:00:00Z`);
+          d.setUTCDate(d.getUTCDate() - offset);
+          return d.toISOString().slice(0, 10);
+        };
+        const extras = await (async () => {
+          const fallback = {
+            todayReservations: 0,
+            nextReservation: null as Stats["nextReservation"],
+            pendingReservations: 0,
+            recentOrders: [] as RecentOrder[],
+            prevRevenue: [null, null, null] as (number | null)[],
+            menuTotal: 0,
+            menuInactive: 0,
+            dishInfo: new Map<string, { category: string; price: number; image_url: string | null }>(),
+          };
+          try {
+            const [recent, todayRes, pendingRes, menuTotal, menuInactive] = await Promise.all([
+              supabase.from("orders")
+                .select("id,created_at,order_status,total_amount,user_name,product_details")
+                .order("created_at", { ascending: false }).limit(5),
+              supabase.from("reservations").select("name,time,guests,status")
+                .eq("date", todayKey).order("time", { ascending: true }),
+              supabase.from("reservations").select("id", { count: "exact", head: true })
+                .eq("status", "pending"),
+              supabase.from("menu_items").select("id", { count: "exact", head: true }),
+              supabase.from("menu_items").select("id", { count: "exact", head: true })
+                .or("is_active.eq.false,is_active.is.null"),
+            ]);
+            if (!recent.error) fallback.recentOrders = (recent.data || []) as RecentOrder[];
+            if (!todayRes.error && todayRes.data) {
+              const active = todayRes.data.filter((r) => r.status !== "cancelled");
+              fallback.todayReservations = active.length;
+              const next = active[0];
+              if (next) fallback.nextReservation = { name: next.name, time: next.time, guests: next.guests };
+            }
+            if (!pendingRes.error) fallback.pendingReservations = pendingRes.count || 0;
+            if (!menuTotal.error) fallback.menuTotal = menuTotal.count || 0;
+            if (!menuInactive.error) fallback.menuInactive = menuInactive.count || 0;
+            // Previous periods: yesterday / prior 7 days / prior 30 days.
+            const since = `${calDay(60)}T00:00:00+06:00`;
+            const past: { created_at: string; total_amount: number; order_status: string }[] = [];
+            let pastOk = true;
+            for (let start = 0; ; start += 1000) {
+              const r = await supabase.from("orders")
+                .select("created_at,total_amount,order_status")
+                .gte("created_at", since).order("id").range(start, start + 999);
+              if (r.error) { pastOk = false; break; }
+              past.push(...r.data);
+              if (r.data.length < 1000) break;
+            }
+            if (pastOk) {
+              const sumBetween = (fromOffset: number, toOffset: number) =>
+                past.filter((o) => {
+                  if (o.order_status === "rejected") return false;
+                  const k = dayKey(o.created_at);
+                  return k >= calDay(fromOffset) && k <= calDay(toOffset);
+                }).reduce((sum, o) => sum + Number(o.total_amount), 0);
+              fallback.prevRevenue = [sumBetween(1, 1), sumBetween(13, 7), sumBetween(59, 30)];
+            }
+            for (let start = 0; ; start += 1000) {
+              const r = await supabase.from("menu_items")
+                .select("name,category,price,image_url").order("id").range(start, start + 999);
+              if (r.error) break;
+              r.data.forEach((m) => fallback.dishInfo.set(m.name, m));
+              if (r.data.length < 1000) break;
+            }
+          } catch { /* keep fallback */ }
+          return fallback;
+        })();
+        const enrichBest = (list: { name: string; quantity: number }[]) =>
+          list.map((b) => ({ ...b, ...(extras.dishInfo.get(b.name) || {}) }));
+        const extraFields = {
+          todayReservations: extras.todayReservations,
+          nextReservation: extras.nextReservation,
+          pendingReservations: extras.pendingReservations,
+          recentOrders: extras.recentOrders,
+          prevRevenue: extras.prevRevenue,
+          menuTotal: extras.menuTotal,
+          menuInactive: extras.menuInactive,
+        };
         // Preferred: server-side aggregates (correct beyond 1,000 orders).
         const rpc = await (supabase as unknown as {
           rpc: (name: string) => Promise<{ data: unknown; error: unknown }>;
@@ -113,9 +214,10 @@ const Dashboard = () => {
                 reservations: Number(row.reservations) || 0,
               }; }),
               statusCounts: (r.status_counts as Record<string, number>) || {},
-              best: (Array.isArray(r.best_dishes) ? r.best_dishes : []).map((b) => { const row = b as Record<string, unknown>; return {
+              best: enrichBest((Array.isArray(r.best_dishes) ? r.best_dishes : []).map((b) => { const row = b as Record<string, unknown>; return {
                 name: String(row.name), quantity: Number(row.quantity) || 0,
-              }; }),
+              }; })),
+              ...extraFields,
               categories: (Array.isArray(r.categories) ? r.categories : []).map((c) => { const row = c as Record<string, unknown>; return {
                 name: String(row.name), count: Number(row.count) || 0,
               }; }),
@@ -213,7 +315,8 @@ const Dashboard = () => {
               reservations: bookings.filter((bk) => bk.date === day).length,
             })),
             statusCounts: Object.fromEntries(statuses.map((st) => [st, orders.filter((o) => o.order_status === st).length])),
-            best: [...dishes.values()].sort((x, y) => y.quantity - x.quantity).slice(0, 5),
+            best: enrichBest([...dishes.values()].sort((x, y) => y.quantity - x.quantity).slice(0, 5)),
+            ...extraFields,
             categories: [...categoryCounts].map(([name, count]) => ({ name, count })),
             recentReservations: [...bookings].sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 5),
           });
@@ -275,149 +378,417 @@ const Dashboard = () => {
     name: status.replace(/_/g, " "),
     value: data.statusCounts[status] || 0,
   }));
+  const statusTotal = statusData.reduce((sum, s) => sum + s.value, 0);
+  const hasDaily = daily.some((d) => d.sales > 0 || d.reservations > 0);
   const best = data.best;
-  const stats = [
-    ["Total Orders", data.totalOrders],
-    ["Pending Orders", data.pendingOrders],
-    ["Total Reservations", data.totalReservations],
-    ["Active Menu Items", data.menu],
-    ["Unread Messages", data.messages],
-    ["Published Posts", data.posts],
-    ["Active Events", data.events],
+  const statusBadge: Record<string, string> = {
+    pending: "bg-warning/15 text-warning",
+    approved: "bg-success/15 text-success",
+    preparing: "bg-info/15 text-info",
+    out_for_delivery: "bg-info/15 text-info",
+    ready_for_pickup: "bg-info/15 text-info",
+    delivered: "bg-success/15 text-success",
+    rejected: "bg-destructive/15 text-destructive",
+  };
+  const initialsOf = (name: string | null) =>
+    (name || "?").split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") || "?";
+  const itemsSummary = (details: unknown) => {
+    if (!Array.isArray(details)) return "—";
+    const parts = details
+      .filter((i) => i && typeof i === "object" && typeof (i as { name?: unknown }).name === "string")
+      .map((i) => {
+        const item = i as { name: string; quantity?: unknown };
+        const qty = Number(item.quantity);
+        return `${Number.isFinite(qty) && qty > 0 ? qty : 1} × ${item.name}`;
+      });
+    return parts.length ? parts.join(", ") : "—";
+  };
+  const orderTime = (iso: string) =>
+    new Intl.DateTimeFormat("en-BD", {
+      timeZone: "Asia/Dhaka", day: "numeric", month: "short",
+      hour: "numeric", minute: "2-digit",
+    }).format(new Date(iso));
+  const tasks = [
+    {
+      icon: ShoppingBag, iconClass: "bg-warning/15 text-warning",
+      count: data.pendingOrders,
+      label: data.pendingOrders === 1 ? "Pending Order" : "Pending Orders",
+      hint: data.pendingOrders > 0 ? "New orders need your attention" : "No pending orders. Nice work!",
+      cta: "View Orders", to: "/69/orders?status=pending", primary: data.pendingOrders > 0,
+    },
+    {
+      icon: CalendarDays, iconClass: "bg-success/15 text-success",
+      count: data.todayReservations,
+      label: data.todayReservations === 1 ? "Reservation Today" : "Reservations Today",
+      hint: data.nextReservation
+        ? `${data.nextReservation.name} · ${data.nextReservation.guests} guests · ${String(data.nextReservation.time).slice(0, 5)}`
+        : data.pendingReservations > 0
+          ? `${data.pendingReservations} pending confirmation`
+          : "No reservations today",
+      cta: "View Reservations", to: "/69/reservations", primary: false,
+    },
+    {
+      icon: Mail, iconClass: "bg-info/15 text-info",
+      count: data.messages,
+      label: data.messages === 1 ? "Unread Message" : "Unread Messages",
+      hint: data.messages > 0 ? "Customers are waiting for a reply" : "All caught up. Nice work!",
+      cta: "View Messages", to: "/69/contacts", primary: false,
+    },
+  ];
+  const revenueCards = [
+    { label: "Revenue Today", value: data.revenue[0], prev: data.prevRevenue[0], vs: "vs yesterday", icon: Banknote },
+    { label: "Revenue (7 Days)", value: data.revenue[1], prev: data.prevRevenue[1], vs: "vs previous 7 days", icon: BarChart3 },
+    { label: "Revenue (30 Days)", value: data.revenue[2], prev: data.prevRevenue[2], vs: "vs previous 30 days", icon: BarChart3 },
   ];
   return (
     <div className="space-y-6 min-w-0">
-      <div className="flex flex-wrap justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-bold">Dashboard</h1>
-          <p className="text-muted-foreground">
-            Restaurant overview · Asia/Dhaka · refreshes every 60 seconds
+          <h1 className="font-display text-2xl sm:text-3xl font-bold">Dashboard</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">
+            Welcome back, here&apos;s what&apos;s happening at Belly Full today.
           </p>
         </div>
-        <Button variant="outline" onClick={() => setRetry((n) => n + 1)}>
-          Refresh
+        <Button variant="outline" className="min-h-11" onClick={() => setRetry((n) => n + 1)}>
+          <RefreshCw className="h-4 w-4 mr-2" aria-hidden /> Refresh
         </Button>
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {stats.map(([title, value]) => (
-          <Card key={title}>
-            <CardContent className="p-4">
-              <p className="text-2xl font-bold">{value}</p>
-              <p className="text-sm text-muted-foreground">{title}</p>
-            </CardContent>
-          </Card>
-        ))}
+
+      <section aria-labelledby="today-tasks">
+        <h2 id="today-tasks" className="font-display text-lg font-bold border-b-2 border-secondary inline-block pb-1 mb-3">
+          Today&apos;s Tasks
+        </h2>
+        <div className="grid gap-3 md:grid-cols-3">
+          {tasks.map((task) => (
+            <Link
+              key={task.label}
+              to={task.to}
+              className="group rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="flex items-start gap-3">
+                <span className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${task.iconClass}`}>
+                  <task.icon className="h-5 w-5" aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-base">
+                    <strong className="text-2xl font-bold">{task.count}</strong>{" "}
+                    <span className="font-semibold">{task.label}</span>
+                  </span>
+                  <span className="block truncate text-sm text-muted-foreground" title={task.hint}>
+                    {task.hint}
+                  </span>
+                </span>
+              </div>
+              <span className="mt-3 flex justify-end">
+                <span
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-sm font-semibold ${
+                    task.primary
+                      ? "bg-secondary text-secondary-foreground"
+                      : "border border-border bg-background group-hover:bg-muted"
+                  }`}
+                >
+                  {task.cta} <ArrowRight className="h-4 w-4" aria-hidden />
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+        {revenueCards.map((card) => {
+          const pct = formatPctChange(card.value, card.prev);
+          const down = pct.startsWith("↓");
+          return (
+            <Card key={card.label} className="col-span-1">
+              <CardContent className="p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-sm text-muted-foreground">{card.label}</p>
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
+                    <card.icon className="h-4 w-4" aria-hidden />
+                  </span>
+                </div>
+                <p className="mt-1 text-xl sm:text-2xl font-bold">{money(card.value)}</p>
+                <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-semibold ${
+                      pct === "—"
+                        ? "bg-muted text-muted-foreground"
+                        : down
+                          ? "bg-destructive/10 text-destructive"
+                          : "bg-success/15 text-success"
+                    }`}
+                  >
+                    {pct}
+                  </span>
+                  {card.vs}
+                </p>
+              </CardContent>
+            </Card>
+          );
+        })}
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-sm text-muted-foreground">Total Orders</p>
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
+                <ShoppingCart className="h-4 w-4" aria-hidden />
+              </span>
+            </div>
+            <p className="mt-1 text-xl sm:text-2xl font-bold">{data.totalOrders}</p>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {data.pendingOrders} pending · {data.totalReservations} reservations total
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-sm text-muted-foreground">Active Menu Items</p>
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success/10 text-success">
+                <UtensilsCrossed className="h-4 w-4" aria-hidden />
+              </span>
+            </div>
+            <p className="mt-1 text-xl sm:text-2xl font-bold">
+              {data.menu}
+              {data.menuTotal > 0 && (
+                <span className="ml-2 rounded bg-muted px-1.5 py-0.5 align-middle text-xs font-medium text-muted-foreground">
+                  of {data.menuTotal} total
+                </span>
+              )}
+            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {data.menuInactive} inactive · {data.posts} posts · {data.events} events
+            </p>
+          </CardContent>
+        </Card>
       </div>
-      <div className="grid sm:grid-cols-3 gap-3">
-        {[1, 7, 30].map((n) => (
-          <Card key={n}>
-            <CardHeader>
-              <CardTitle className="text-base">Revenue {n === 1 ? "today" : `last ${n} days`}</CardTitle>
-              <CardDescription>Excluding rejected; includes pending</CardDescription>
-            </CardHeader>
-            <CardContent className="text-2xl font-bold">{money(data.revenue[[1, 7, 30].indexOf(n)])}</CardContent>
-          </Card>
-        ))}
-      </div>
-      <div className="grid lg:grid-cols-2 gap-4">
-        {(["sales", "reservations"] as const).map((metric) => (
-          <Card key={metric} className="min-w-0">
-            <CardHeader>
-              <CardTitle className="text-lg">
-                {metric === "sales" ? "Daily sales" : "Reservations"} · last 7 days
-              </CardTitle>
-              <CardDescription>
-                {metric === "sales"
-                  ? "Excluding rejected; includes pending"
-                  : "Booking dates, today and previous six days only"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Card className="min-w-0 xl:col-span-2">
+          <CardHeader>
+            <CardTitle className="text-lg">Daily Sales (7 days)</CardTitle>
+            <CardDescription>Revenue in Bangladeshi Taka (৳) · excluding rejected</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {hasDaily ? (
               <div className="h-48 sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={daily} margin={{ left: 0, right: 8 }}>
                     <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" />
                     <XAxis dataKey="day" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                    <YAxis
-                      width={48}
-                      allowDecimals={metric === "sales"}
-                      tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
-                    />
-                    <Tooltip contentStyle={tooltipStyle} />
-                    <Bar dataKey={metric} fill={colors[metric === "sales" ? 0 : 1]} radius={[4, 4, 0, 0]} />
+                    <YAxis width={48} tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
+                    <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(Number(v))} />
+                    <Bar dataKey="sales" name="Sales" fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </CardContent>
-          </Card>
-        ))}
-        <Card className="min-w-0">
-          <CardHeader>
-            <CardTitle className="text-lg">Order status</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="h-44 sm:h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={statusData} dataKey="value" innerRadius="50%" outerRadius="85%" label={false}>
-                    {statusData.map((s, i) => (
-                      <Cell key={s.name} fill={statusColors[statuses[i]] || colors[i % colors.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip contentStyle={tooltipStyle} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <ul className="grid grid-cols-2 gap-2 text-sm">
-              {statusData.map((s, i) => (
-                <li key={s.name} className="flex items-center gap-2 capitalize">
-                  <span
-                    className="w-3 h-3 shrink-0 rounded-full"
-                    style={{ background: statusColors[statuses[i]] || colors[i % colors.length] }}
-                  />
-                  {s.name}: {s.value}
-                </li>
-              ))}
-            </ul>
+            ) : (
+              <div className="flex h-48 sm:h-64 flex-col items-center justify-center gap-2 text-center">
+                <BarChart3 className="h-8 w-8 text-muted-foreground" aria-hidden />
+                <p className="font-medium">No sales in the last 7 days yet</p>
+                <p className="text-sm text-muted-foreground">New orders will appear here automatically.</p>
+              </div>
+            )}
           </CardContent>
         </Card>
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
-            <CardTitle className="text-lg">Best-selling dishes</CardTitle>
-            <CardDescription>
-              Top 5 by quantity · all time · excluding rejected; includes pending
-            </CardDescription>
+            <CardTitle className="text-lg">Order Status</CardTitle>
+            <CardDescription>All orders, by current status</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {statusTotal > 0 ? (
+              <>
+                <div className="relative h-44 sm:h-52">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={statusData} dataKey="value" innerRadius="55%" outerRadius="85%" label={false}>
+                        {statusData.map((s, i) => (
+                          <Cell key={s.name} fill={statusColors[statuses[i]] || colors[i % colors.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip contentStyle={tooltipStyle} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-2xl font-bold">{statusTotal}</span>
+                    <span className="text-xs text-muted-foreground">Total Orders</span>
+                  </div>
+                </div>
+                <ul className="mt-2 space-y-1.5 text-sm">
+                  {statusData.filter((s) => s.value > 0).map((s) => {
+                    const i = statuses.indexOf(s.name.replace(/ /g, "_"));
+                    return (
+                      <li key={s.name} className="flex items-center gap-2 capitalize">
+                        <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: statusColors[statuses[i]] }} aria-hidden />
+                        <span className="flex-1">{s.name}</span>
+                        <strong>{s.value}</strong>
+                        <span className="text-muted-foreground">· {Math.round((s.value / statusTotal) * 100)}%</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : (
+              <div className="flex h-44 sm:h-52 flex-col items-center justify-center gap-2 text-center">
+                <ShoppingBag className="h-8 w-8 text-muted-foreground" aria-hidden />
+                <p className="font-medium">No orders yet</p>
+                <p className="text-sm text-muted-foreground">Order statuses will show here.</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Card className="min-w-0 xl:col-span-2">
+          <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+            <div>
+              <CardTitle className="text-lg">Recent Orders</CardTitle>
+              <CardDescription>Latest orders</CardDescription>
+            </div>
+            <Button asChild variant="link" className="min-h-11 shrink-0 px-1">
+              <Link to="/69/orders">View All Orders <ArrowRight className="ml-1 h-4 w-4" aria-hidden /></Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {data.recentOrders.length === 0 ? (
+              <p className="py-8 text-center text-muted-foreground">No orders yet.</p>
+            ) : (
+              <>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-left text-muted-foreground">
+                        <th scope="col" className="py-2 pr-3 font-medium">Order</th>
+                        <th scope="col" className="py-2 pr-3 font-medium">Customer</th>
+                        <th scope="col" className="py-2 pr-3 font-medium">Items</th>
+                        <th scope="col" className="py-2 pr-3 text-right font-medium">Total</th>
+                        <th scope="col" className="py-2 font-medium">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.recentOrders.map((order) => (
+                        <tr key={order.id} className="border-b last:border-0">
+                          <td className="py-3 pr-3 whitespace-nowrap">
+                            <span className="font-semibold">#{order.id.slice(0, 8)}</span>
+                            <span className="block text-xs text-muted-foreground">{orderTime(order.created_at)}</span>
+                          </td>
+                          <td className="py-3 pr-3">
+                            <span className="flex items-center gap-2">
+                              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold" aria-hidden>
+                                {initialsOf(order.user_name)}
+                              </span>
+                              {order.user_name || "—"}
+                            </span>
+                          </td>
+                          <td className="max-w-56 truncate py-3 pr-3" title={itemsSummary(order.product_details)}>
+                            {itemsSummary(order.product_details)}
+                          </td>
+                          <td className="py-3 pr-3 text-right font-semibold whitespace-nowrap">{money(Number(order.total_amount))}</td>
+                          <td className="py-3">
+                            <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${statusBadge[order.order_status] || "bg-muted"}`}>
+                              {order.order_status.replace(/_/g, " ")}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <ul className="space-y-3 md:hidden">
+                  {data.recentOrders.map((order) => (
+                    <li key={order.id} className="rounded-xl border border-border p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <span>
+                          <span className="font-semibold">#{order.id.slice(0, 8)}</span>
+                          <span className="block text-xs text-muted-foreground">{orderTime(order.created_at)}</span>
+                        </span>
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${statusBadge[order.order_status] || "bg-muted"}`}>
+                          {order.order_status.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex items-center gap-2 text-sm">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold" aria-hidden>
+                          {initialsOf(order.user_name)}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block font-medium">{order.user_name || "—"}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{itemsSummary(order.product_details)}</span>
+                        </span>
+                        <strong className="ml-auto whitespace-nowrap">{money(Number(order.total_amount))}</strong>
+                      </div>
+                      <Button asChild variant="outline" className="mt-3 min-h-11 w-full">
+                        <Link to="/69/orders">View in Orders</Link>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="min-w-0">
+          <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+            <div>
+              <CardTitle className="text-lg">Best Sellers</CardTitle>
+              <CardDescription>Most ordered dishes</CardDescription>
+            </div>
+            <Button asChild variant="link" className="min-h-11 shrink-0 px-1">
+              <Link to="/69/menu">View Menu <ArrowRight className="ml-1 h-4 w-4" aria-hidden /></Link>
+            </Button>
           </CardHeader>
           <CardContent>
             {best.length ? (
-              <ol className="space-y-3">
+              <ol className="divide-y">
                 {best.map((dish, i) => (
-                  <li key={i} className="flex justify-between gap-3">
-                    <span>
-                      {i + 1}. {dish.name}
+                  <li key={`${dish.name}-${i}`} className="flex items-center gap-3 py-2.5">
+                    {dish.image_url ? (
+                      <img src={dish.image_url} alt="" loading="lazy" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                    ) : (
+                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                        <UtensilsCrossed className="h-5 w-5" aria-hidden />
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{dish.name}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {dish.category ? `${dish.category} · ` : ""}{dish.quantity} sold
+                      </span>
                     </span>
-                    <strong>{dish.quantity}</strong>
+                    {typeof dish.price === "number" && (
+                      <strong className="whitespace-nowrap">{money(dish.price)}</strong>
+                    )}
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="text-muted-foreground">No sales yet.</p>
+              <p className="py-8 text-center text-muted-foreground">No sales yet.</p>
             )}
           </CardContent>
         </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Menu by category</CardTitle>
           </CardHeader>
           <CardContent>
-            <ul className="space-y-2">
-              {data.categories.map((c) => (
-                <li key={c.name} className="flex justify-between">
-                  <span>{c.name}</span>
-                  <strong>{c.count}</strong>
-                </li>
-              ))}
-            </ul>
+            {data.categories.length ? (
+              <ul className="space-y-2">
+                {data.categories.map((c) => (
+                  <li key={c.name} className="flex justify-between gap-3">
+                    <span>{c.name}</span>
+                    <strong>{c.count}</strong>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground">No active menu items yet.</p>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -425,17 +796,19 @@ const Dashboard = () => {
             <CardTitle className="text-lg">Recent reservations</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            {data.recentReservations.map((b) => (
+            {data.recentReservations.length ? (
+              data.recentReservations.map((b) => (
                 <div key={b.id} className="flex flex-wrap justify-between gap-2 border-b pb-2">
-                  <span>
-                    {b.name} · {b.guests} guests
-                  </span>
+                  <span>{b.name} · {b.guests} guests</span>
                   <span className="text-sm text-muted-foreground">
-                    {b.date} {b.time} · {b.status}
+                    {b.date} {String(b.time).slice(0, 5)} · {b.status}
                   </span>
                 </div>
-              ))}
-            <Button asChild variant="outline">
+              ))
+            ) : (
+              <p className="text-muted-foreground">No reservations yet.</p>
+            )}
+            <Button asChild variant="outline" className="min-h-11">
               <Link to="/69/reservations">Manage reservations</Link>
             </Button>
           </CardContent>

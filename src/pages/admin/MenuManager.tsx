@@ -354,7 +354,7 @@ const MenuManager = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold text-foreground">Menu Manager</h1>
+          <h1 className="font-display text-3xl font-bold text-foreground">Menu Manager <span className="ml-2 align-middle rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-muted-foreground">{menuItems.length}</span></h1>
           <p className="text-muted-foreground">Manage your restaurant menu items</p>
         </div>
         <Button onClick={openAddDialog} className="bg-primary text-primary-foreground">
@@ -367,6 +367,7 @@ const MenuManager = () => {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
+            aria-label="Search menu items"
             placeholder="Search menu items..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

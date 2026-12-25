@@ -100,7 +100,7 @@ const Contacts = () => {
   return (
     <div className="min-w-0 space-y-6">
       <div>
-        <h1 className="font-display text-3xl font-bold text-foreground">Contact Submissions</h1>
+        <h1 className="font-display text-3xl font-bold text-foreground">Contact Submissions <span className="ml-2 align-middle rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-muted-foreground">{submissions.length}</span></h1>
         <p className="text-muted-foreground">View and manage customer inquiries</p>
       </div>
 
@@ -108,10 +108,11 @@ const Contacts = () => {
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
+            aria-label="Search contact messages"
             placeholder="Search messages..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-10 pl-9"
+            className="h-11 pl-9"
           />
         </div>
         <Button className="h-10" variant={filterUnread ? 'default' : 'outline'} onClick={() => setFilterUnread(!filterUnread)}>

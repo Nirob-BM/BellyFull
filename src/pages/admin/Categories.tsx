@@ -492,7 +492,7 @@ const Categories = () => {
     >
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
         <div>
-          <h1 className="text-3xl font-display font-bold text-foreground">Category Manager</h1>
+          <h1 className="text-3xl font-display font-bold text-foreground">Category Manager <span className="ml-2 align-middle rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-muted-foreground">{categories.length}</span></h1>
           <p className="text-muted-foreground mt-1">Manage menu categories, visibility, icons, and order</p>
         </div>
         <Button

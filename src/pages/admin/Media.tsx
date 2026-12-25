@@ -218,7 +218,7 @@ const Media = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-bold">Media Library</h1>
+          <h1 className="font-display text-3xl font-bold">Media Library <span className="ml-2 align-middle rounded-full bg-muted px-2.5 py-0.5 text-sm font-semibold text-muted-foreground">{media.length}</span></h1>
           <p className="text-muted-foreground">Upload and manage images and files</p>
         </div>
         <div className="flex gap-2">
@@ -244,7 +244,8 @@ const Media = () => {
             <div className="relative w-full sm:w-80">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search files..."
+                aria-label="Search media files"
+            placeholder="Search files..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10"
@@ -307,10 +308,10 @@ const Media = () => {
                     <IconComponent className="h-12 w-12 text-muted-foreground" />
                   )}
                   <div className="absolute inset-0 bg-background/80 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                    <Button size="icon" variant="secondary" onClick={() => copyToClipboard(item.url)}>
+                    <Button size="icon" variant="secondary" className="h-11 w-11" aria-label={`Copy link for ${item.name}`} title="Copy link" onClick={() => copyToClipboard(item.url)}>
                       <Copy className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="destructive" onClick={() => void openDeleteDialog(item)}>
+                    <Button size="icon" variant="destructive" className="h-11 w-11" aria-label={`Delete ${item.name}`} title="Delete file" onClick={() => void openDeleteDialog(item)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>

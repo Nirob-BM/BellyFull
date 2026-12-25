@@ -291,3 +291,15 @@
 #lovable-badge {
   display: none !important;
 }
+
+/* Admin: comfortable touch targets on every control (>= 44px tall). */
+.admin-shell button,
+.admin-shell input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.admin-shell select {
+  min-height: 44px;
+}
+.admin-shell input[type="checkbox"],
+.admin-shell input[type="radio"] {
+  min-width: 20px;
+  min-height: 20px;
+}
