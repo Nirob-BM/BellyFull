@@ -39,6 +39,7 @@ const Customers = () => {
   const [retry, setRetry] = useState(0);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Customer | null>(null);
+  const [page, setPage] = useState(0);
   useEffect(() => {
     let alive = true;
     const load = async () => {
@@ -95,6 +96,10 @@ const Customers = () => {
   const filtered = customers.filter((c) =>
     `${c.name} ${c.phone} ${c.email}`.toLowerCase().includes(search.toLowerCase()),
   );
+  const PAGE_SIZE = 50;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const paged = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
   const exportCSV = () => {
     const cell = (v: unknown) => {
       let s = String(v ?? "");
@@ -153,16 +158,23 @@ const Customers = () => {
         aria-label="Search customers"
         placeholder="Search name, phone or email…"
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
+        onChange={(e) => { setSearch(e.target.value); setPage(0); }}
       />
       {loading ? (
         <p role="status">Loading customers…</p>
       ) : (
         <>
           <p className="text-sm text-muted-foreground">{filtered.length} customers · dates in Asia/Dhaka</p>
+          {pageCount > 1 && (
+            <div className="flex items-center gap-2">
+              <Button variant="outline" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Previous</Button>
+              <span className="text-sm text-muted-foreground">Page {safePage + 1} of {pageCount}</span>
+              <Button variant="outline" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>Next</Button>
+            </div>
+          )}
           {!filtered.length && <p>No customers found.</p>}
           <div className="md:hidden space-y-3">
-            {filtered.map((c) => (
+            {paged.map((c) => (
               <Card key={c.key}>
                 <CardContent className="p-4 space-y-2 break-words">
                   <h2 className="font-semibold">{c.name}</h2>
