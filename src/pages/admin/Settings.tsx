@@ -77,9 +77,9 @@ const defaultDesign: DesignSettings = {
 };
 
 const defaultPayment: PaymentSettings = {
-  bkash_number: '01308697630',
-  nagad_number: '01308697630',
-  cod_enabled: true,
+  bkash_number: '',
+  nagad_number: '',
+  cod_enabled: false,
 };
 
 const defaultDelivery: DeliverySettings = {
