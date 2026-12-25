@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { ToastAction } from '@/components/ui/toast';
 import { runActiveQuery, softDeleteRow, restoreRow, withDeletedFilter, SOFT_DELETE_SQL_HINT, type SoftDeleteClient } from '@/lib/softDelete';
+import { formatDhakaDateTime } from '@/lib/adminRemaining';
 
 interface ContactSubmission {
   id: string;
@@ -187,9 +188,7 @@ const Contacts = () => {
                         )}
                         <div className="flex items-center gap-1">
                           <Calendar className="h-4 w-4" />
-                          {new Date(sub.created_at).toLocaleDateString('en-US', {
-                            month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit',
-                          })}
+                          {formatDhakaDateTime(sub.created_at)}
                         </div>
                       </div>
 

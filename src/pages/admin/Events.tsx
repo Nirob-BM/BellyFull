@@ -10,6 +10,8 @@ import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import { formatDhakaDate, formatTime12, dhakaDayKey } from '@/lib/adminRemaining';
+import { sanitizeImageUrl } from '@/lib/imageUrl';
 
 interface EventRow {
   id: string;
@@ -63,7 +65,7 @@ const Events = () => {
       title: event.title,
       description: event.description || '',
       event_date: event.event_date || '',
-      event_time: event.event_time || '',
+      event_time: (event.event_time || '').slice(0, 5),
       image_url: event.image_url || '',
       is_active: event.is_active ?? true,
     });
@@ -158,8 +160,19 @@ const Events = () => {
                   {event.event_date && (
                     <p className="text-xs text-muted-foreground mt-1">
                       <Calendar className="h-3 w-3 inline mr-1" />
-                      {new Date(event.event_date).toLocaleDateString()}
+                      {formatDhakaDate(event.event_date)}
+                      {event.event_time ? ` · ${formatTime12(event.event_time)}` : ''}
+                      {event.event_date < dhakaDayKey(new Date()) ? ' · Past event' : ''}
                     </p>
+                  )}
+                  {sanitizeImageUrl(event.image_url) && (
+                    <img
+                      src={sanitizeImageUrl(event.image_url)!}
+                      alt={event.title}
+                      className="mt-2 h-24 w-full max-w-xs rounded-lg object-cover"
+                      loading="lazy"
+                      decoding="async"
+                    />
                   )}
                   {!event.is_active && <p className="mt-1 text-xs text-muted-foreground">Hidden</p>}
                 </div>
@@ -196,9 +209,33 @@ const Events = () => {
               <Label htmlFor="event-desc">Description</Label>
               <Textarea id="event-desc" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} />
             </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="event-date">Date</Label>
+                <Input id="event-date" type="date" value={formData.event_date} onChange={(e) => setFormData({ ...formData, event_date: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="event-time">Time</Label>
+                <Input id="event-time" type="time" value={formData.event_time} onChange={(e) => setFormData({ ...formData, event_time: e.target.value })} />
+              </div>
+            </div>
             <div className="space-y-2">
-              <Label htmlFor="event-date">Date</Label>
-              <Input id="event-date" type="date" value={formData.event_date} onChange={(e) => setFormData({ ...formData, event_date: e.target.value })} />
+              <Label htmlFor="event-image">Image URL</Label>
+              <Input
+                id="event-image"
+                type="url"
+                placeholder="https://…"
+                aria-describedby="event-image-hint"
+                value={formData.image_url}
+                onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
+              />
+              <p id="event-image-hint" className="text-xs text-muted-foreground">
+                Paste an image link from Media Library. Leave empty for no image.
+              </p>
+              {sanitizeImageUrl(formData.image_url) && (
+                <img src={sanitizeImageUrl(formData.image_url)!} alt="Event preview"
+                  className="h-24 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
+              )}
             </div>
             <div className="flex items-center justify-between">
               <Label htmlFor="event-active">Active</Label>

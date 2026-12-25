@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Pencil, Trash2, Star, Flame, Leaf, Search, Upload, X, Loader2, GripVertical, Image as ImageIcon } from 'lucide-react';
+import { Plus, Pencil, Trash2, Star, Flame, Leaf, Search, Upload, X, Loader2, GripVertical, Copy, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,6 +13,7 @@ import { supabase } from '@/integrations/supabase/client';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import MenuThumb from '@/components/admin/MenuThumb';
 import { sanitizeImageUrl } from '@/lib/imageUrl';
+import { duplicateMenuItemPayload } from '@/lib/adminRemaining';
 
 interface MenuItem {
   id: string;
@@ -295,6 +296,28 @@ const MenuManager = () => {
     setIsSaving(false);
   };
 
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const handleDuplicate = async (item: MenuItem) => {
+    if (duplicatingId) return;
+    setDuplicatingId(item.id);
+    const payload = duplicateMenuItemPayload(
+      item,
+      menuItems.map((m) => m.name),
+      Math.max(0, ...menuItems.map((m) => m.sort_order || 0)) + 1,
+    );
+    const { error } = await supabase.from('menu_items').insert([payload]);
+    setDuplicatingId(null);
+    if (error) {
+      toast({ title: 'Error', description: 'Failed to duplicate menu item', variant: 'destructive' });
+    } else {
+      toast({
+        title: 'Duplicated',
+        description: `"${payload.name}" created inactive — edit it, then set it active when ready.`,
+      });
+      fetchMenuItems();
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleteId) return;
     setIsDeleting(true);
@@ -379,6 +402,7 @@ const MenuManager = () => {
         <div className="flex gap-2 flex-wrap">
           <Button
             variant={selectedCategory === 'All' ? 'default' : 'outline'}
+            aria-pressed={selectedCategory === 'All'}
             size="sm"
             onClick={() => setSelectedCategory('All')}
           >
@@ -388,6 +412,7 @@ const MenuManager = () => {
             <Button
               key={cat.id}
               variant={selectedCategory === cat.name ? 'default' : 'outline'}
+              aria-pressed={selectedCategory === cat.name}
               size="sm"
               onClick={() => setSelectedCategory(cat.name)}
             >
@@ -448,6 +473,16 @@ const MenuManager = () => {
                   <div className="flex gap-2 mt-4">
                     <Button variant="outline" className="h-10 flex-1" onClick={() => openEditDialog(item)}>
                       <Pencil className="h-4 w-4 mr-1" /> Edit
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="h-10"
+                      aria-label={`Duplicate ${item.name}`}
+                      title="Duplicate (created inactive)"
+                      disabled={duplicatingId === item.id}
+                      onClick={() => void handleDuplicate(item)}
+                    >
+                      <Copy className="h-4 w-4 mr-1" /> Duplicate
                     </Button>
                     <Button variant="outline" className="h-10 w-10 p-0 text-destructive" aria-label={`Delete ${item.name}`} onClick={() => setDeleteId(item.id)}>
                       <Trash2 className="h-4 w-4" />

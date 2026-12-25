@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Trash2,
   Download,
+  Printer,
   FileSpreadsheet,
   FileText,
   FileJson,
@@ -39,7 +40,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { format } from "date-fns";
+import { buildInvoiceHtml, formatDhakaDateTime } from "@/lib/adminRemaining";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { exportOrdersToCSV, exportOrdersToPDF, exportOrdersToJSON } from "@/lib/exportOrders";
 import { escapeIlikeTerm } from "@/lib/adminValidation";
@@ -282,6 +283,18 @@ const Orders = () => {
     setIsUpdating(false);
   };
 
+  const printInvoice = (order: Order) => {
+    const win = window.open("", "_blank", "width=800,height=900");
+    if (!win) {
+      toast({ title: "Popup blocked", description: "Allow popups for this site to print the invoice.", variant: "destructive" });
+      return;
+    }
+    win.document.write(buildInvoiceHtml(order));
+    win.document.close();
+    win.focus();
+    win.print();
+  };
+
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
     toast({ title: "Copied!", description: `${label} copied to clipboard` });
@@ -432,6 +445,7 @@ const Orders = () => {
             <Button
               key={status}
               variant={statusFilter === status ? "default" : "outline"}
+              aria-pressed={statusFilter === status}
               size="sm"
               onClick={() => { setStatusFilter(status); setPage(0); }}
               className="capitalize h-10"
@@ -516,7 +530,7 @@ const Orders = () => {
                     </a>
                   )}
                   <span className="text-muted-foreground">
-                    {format(new Date(order.created_at), "MMM dd, yyyy h:mm a")}
+                    {formatDhakaDateTime(order.created_at)}
                   </span>
                 </div>
 
@@ -524,6 +538,11 @@ const Orders = () => {
                   <Button variant="outline" size="sm" onClick={() => setSelectedOrder(order)}>
                     <Eye className="w-4 h-4 mr-1" />
                     View Details
+                  </Button>
+                  <Button variant="outline" size="sm" aria-label={`Print invoice for ${order.user_name}'s order`}
+                    onClick={() => printInvoice(order)}>
+                    <Printer className="w-4 h-4 mr-1" />
+                    Print Invoice
                   </Button>
                   {nextStatus(order) && order.order_status !== "pending" && (
                     <Button
@@ -665,7 +684,7 @@ const Orders = () => {
               )}
 
               <p className="text-sm text-muted-foreground">
-                Ordered on {format(new Date(selectedOrder.created_at), "MMMM dd, yyyy at h:mm a")}
+                Ordered on {formatDhakaDateTime(selectedOrder.created_at)} (Asia/Dhaka)
               </p>
             </div>
           )}

@@ -5,6 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { ToastAction } from "@/components/ui/toast";
 import { runActiveQuery, softDeleteRow, restoreRow, withDeletedFilter, SOFT_DELETE_SQL_HINT, type SoftDeleteClient } from "@/lib/softDelete";
+import { formatDhakaDate } from "@/lib/adminRemaining";
 
 interface Review { id: string; user_name: string; rating: number; comment: string | null; is_approved: boolean; created_at: string; }
 
@@ -67,7 +68,10 @@ const Reviews = () => {
       {reviews.map((r) => (
         <div key={r.id} className="border rounded-lg p-4 space-y-2">
           <div className="flex justify-between"><strong>{r.user_name}</strong>
-            <span>{r.is_approved ? "Approved" : "Pending"} · {"★".repeat(Math.min(5, Math.max(0, Math.round(r.rating) || 0)))}</span></div>
+            <span>{r.is_approved ? "Approved" : "Pending"} ·{" "}
+              <span role="img" aria-label={`${Math.min(5, Math.max(0, Math.round(r.rating) || 0))} out of 5 stars`}>
+                {"★".repeat(Math.min(5, Math.max(0, Math.round(r.rating) || 0)))}
+              </span>{" "}· {formatDhakaDate(r.created_at)}</span></div>
           {r.comment && <p>{r.comment}</p>}
           <div className="flex gap-2">
             {showDeleted ? (

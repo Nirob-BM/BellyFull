@@ -7,6 +7,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { settingsValueReferencesUrl } from '@/lib/adminValidation';
+import { mediaTypeGroup, paginate, formatDhakaDate, type MediaTypeFilter } from '@/lib/adminRemaining';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -50,6 +51,8 @@ const Media = () => {
   const [isUploading, setIsUploading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [typeFilter, setTypeFilter] = useState<MediaTypeFilter>('all');
+  const [page, setPage] = useState(0);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteUsages, setDeleteUsages] = useState<string[] | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -210,9 +213,12 @@ const Media = () => {
     return FileText;
   };
 
+  const MEDIA_PAGE_SIZE = 24;
   const filteredMedia = media.filter(item =>
-    item.name.toLowerCase().includes(searchQuery.toLowerCase())
+    item.name.toLowerCase().includes(searchQuery.toLowerCase()) &&
+    (typeFilter === 'all' || mediaTypeGroup(item.type) === typeFilter)
   );
+  const { pageItems: pagedMedia, pageCount, safePage } = paginate(filteredMedia, page, MEDIA_PAGE_SIZE);
 
   return (
     <div className="space-y-6">
@@ -247,14 +253,29 @@ const Media = () => {
                 aria-label="Search media files"
             placeholder="Search files..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => { setSearchQuery(e.target.value); setPage(0); }}
                 className="pl-10"
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {([['all', 'All'], ['image', 'Images'], ['video', 'Videos'], ['document', 'Documents'], ['other', 'Other']] as [MediaTypeFilter, string][]).map(([value, label]) => (
+                <Button
+                  key={value}
+                  size="sm"
+                  className="h-10"
+                  variant={typeFilter === value ? 'default' : 'outline'}
+                  aria-pressed={typeFilter === value}
+                  aria-label={`Filter media: ${label}`}
+                  onClick={() => { setTypeFilter(value); setPage(0); }}
+                >
+                  {label}
+                </Button>
+              ))}
               <Button
                 variant={viewMode === 'grid' ? 'default' : 'outline'}
                 size="icon"
+                aria-label="Grid view"
+                aria-pressed={viewMode === 'grid'}
                 onClick={() => setViewMode('grid')}
               >
                 <Grid className="h-4 w-4" />
@@ -262,6 +283,8 @@ const Media = () => {
               <Button
                 variant={viewMode === 'list' ? 'default' : 'outline'}
                 size="icon"
+                aria-label="List view"
+                aria-pressed={viewMode === 'list'}
                 onClick={() => setViewMode('list')}
               >
                 <List className="h-4 w-4" />
@@ -292,7 +315,7 @@ const Media = () => {
         </Card>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {filteredMedia.map((item) => {
+          {pagedMedia.map((item) => {
             const IconComponent = getIcon(item.type);
             return (
               <Card key={item.id} className="group overflow-hidden">
@@ -338,7 +361,7 @@ const Media = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredMedia.map((item) => {
+                {pagedMedia.map((item) => {
                   const IconComponent = getIcon(item.type);
                   return (
                     <tr key={item.id} className="border-b border-border/50 hover:bg-muted/50">
@@ -359,7 +382,7 @@ const Media = () => {
                       <td className="py-3 px-4 text-muted-foreground capitalize hidden sm:table-cell">{item.type}</td>
                       <td className="py-3 px-4 text-muted-foreground hidden sm:table-cell">{formatFileSize(item.size)}</td>
                       <td className="py-3 px-4 text-muted-foreground hidden md:table-cell">
-                        {new Date(item.created_at).toLocaleDateString()}
+                        {formatDhakaDate(item.created_at)}
                       </td>
                       <td className="py-3 px-2 sm:px-4">
                         <div className="flex justify-end gap-1">
@@ -378,6 +401,20 @@ const Media = () => {
             </table>
           </CardContent>
         </Card>
+      )}
+
+      {pageCount > 1 && (
+        <div className="flex items-center justify-center gap-2">
+          <Button variant="outline" className="h-10" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
+            Previous
+          </Button>
+          <span className="text-sm text-muted-foreground" role="status">
+            Page {safePage + 1} of {pageCount} · {filteredMedia.length} file(s)
+          </span>
+          <Button variant="outline" className="h-10" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>
+            Next
+          </Button>
+        </div>
       )}
 
       {/* Delete Confirmation */}
