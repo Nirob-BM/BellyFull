@@ -13,6 +13,8 @@ import DishDetailModal, { type DishDetail } from "@/components/DishDetailModal";
 import OrderDialog from "@/components/OrderDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { GlidePill } from "@/components/ui/animated-pill";
+import { ExpandingSearch } from "@/components/ui/expanding-search";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
@@ -664,7 +666,7 @@ const MenuPage = () => {
                     aria-pressed={dietFilters.veg}
                     className={
                       dietFilters.veg
-                        ? "bg-primary text-primary-foreground"
+                        ? "text-primary-foreground"
                         : "bg-background text-muted-foreground hover:text-foreground"
                     }
                   >
@@ -677,7 +679,7 @@ const MenuPage = () => {
                     aria-pressed={dietFilters.mildOnly}
                     className={
                       dietFilters.mildOnly
-                        ? "bg-primary text-primary-foreground"
+                        ? "text-primary-foreground"
                         : "bg-background text-muted-foreground hover:text-foreground"
                     }
                   >
@@ -690,7 +692,7 @@ const MenuPage = () => {
                     aria-pressed={dietFilters.popular}
                     className={
                       dietFilters.popular
-                        ? "bg-primary text-primary-foreground"
+                        ? "text-primary-foreground"
                         : "bg-background text-muted-foreground hover:text-foreground"
                     }
                   >
@@ -776,13 +778,14 @@ const MenuPage = () => {
                 role="tab"
                 aria-selected={activeCategory === "All"}
                 onClick={() => handleCategoryChange("All")}
-                className={`shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
+                className={`relative isolate shrink-0 inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
                   activeCategory === "All"
-                    ? "bg-primary text-primary-foreground"
+                    ? "text-primary-foreground"
                     : "bg-card border border-border text-muted-foreground hover:text-foreground hover:border-primary"
                 }`}
               >
-                All
+                {activeCategory === "All" && <GlidePill layoutId="menu-category-pill" />}
+                <span className="relative z-10">All</span>
               </button>
               {groupedItems.map(({ category }) => (
                 <button
@@ -791,13 +794,14 @@ const MenuPage = () => {
                   role="tab"
                   aria-selected={activeCategory === category.name}
                   onClick={() => handleCategoryChange(category.name)}
-                  className={`shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
+                  className={`relative isolate shrink-0 inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary ${
                     activeCategory === category.name
-                      ? "bg-primary text-primary-foreground"
+                      ? "text-primary-foreground"
                       : "bg-card border border-border text-muted-foreground hover:text-foreground hover:border-primary"
                   }`}
                 >
-                  {category.icon_url && (
+                  {activeCategory === category.name && <GlidePill layoutId="menu-category-pill" />}
+                  <span className="relative z-10 inline-flex">{category.icon_url && (
                     category.icon_url.startsWith('preset:') ? (
                       (() => {
                         const iconName = category.icon_url.replace('preset:', '');
@@ -813,8 +817,8 @@ const MenuPage = () => {
                         decoding="async"
                       />
                     )
-                  )}
-                  {category.name}
+                  )}</span>
+                  <span className="relative z-10">{category.name}</span>
                 </button>
               ))}
             </div>

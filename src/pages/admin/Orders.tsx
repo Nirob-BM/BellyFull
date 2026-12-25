@@ -21,6 +21,8 @@ import {
   ImageIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PillButton } from "@/components/ui/animated-pill";
+import { ExpandingSearch } from "@/components/ui/expanding-search";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -442,16 +444,9 @@ const Orders = () => {
             "delivered",
             "rejected",
           ].map((status) => (
-            <Button
-              key={status}
-              variant={statusFilter === status ? "default" : "outline"}
-              aria-pressed={statusFilter === status}
-              size="sm"
-              onClick={() => { setStatusFilter(status); setPage(0); }}
-              className="capitalize h-10"
-            >
+            <PillButton key={status} active={statusFilter === status} layoutId="orders-status-pill" onClick={() => { setStatusFilter(status); setPage(0); }}>
               {status.replace(/_/g, " ")}
-            </Button>
+            </PillButton>
           ))}
         </div>
       </div>
