@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { motion, useInView } from "framer-motion";
 import { Star, Quote } from "lucide-react";
+import GoogleReviewCTA from "./GoogleReviewCTA";
 
 const testimonials = [
   {
@@ -108,10 +109,12 @@ const Testimonials = () => {
                 <Star key={i} className="h-5 w-5 text-secondary fill-secondary" />
               ))}
             </div>
-            <span className="font-semibold text-foreground">4.8/5</span>
-            <span className="text-muted-foreground">based on 200+ reviews</span>
+            <span className="font-semibold text-foreground">4.0/5</span>
+            <span className="text-muted-foreground">based on 222 Google reviews</span>
           </div>
         </motion.div>
+
+        <GoogleReviewCTA />
       </div>
     </section>
   );

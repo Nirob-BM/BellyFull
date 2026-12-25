@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Save, Loader2, Globe, Palette, Search, Building, CreditCard, Truck } from 'lucide-react';
+import { Save, Loader2, Building, CreditCard, Truck } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,20 +21,6 @@ interface GeneralSettings {
   facebook_url: string;
   instagram_url: string;
   twitter_url: string;
-}
-
-interface SeoSettings {
-  meta_title: string;
-  meta_description: string;
-  og_image: string;
-  keywords: string;
-}
-
-interface DesignSettings {
-  primary_color: string;
-  show_hero_video: boolean;
-  hero_title: string;
-  hero_subtitle: string;
 }
 
 interface PaymentSettings {
@@ -62,20 +48,6 @@ const defaultGeneral: GeneralSettings = {
   twitter_url: '',
 };
 
-const defaultSeo: SeoSettings = {
-  meta_title: '',
-  meta_description: '',
-  og_image: '',
-  keywords: '',
-};
-
-const defaultDesign: DesignSettings = {
-  primary_color: '#c4a574',
-  show_hero_video: false,
-  hero_title: '',
-  hero_subtitle: '',
-};
-
 const defaultPayment: PaymentSettings = {
   bkash_number: '',
   nagad_number: '',
@@ -91,8 +63,6 @@ const defaultDelivery: DeliverySettings = {
 
 const Settings = () => {
   const [general, setGeneral] = useState<GeneralSettings>(defaultGeneral);
-  const [seo, setSeo] = useState<SeoSettings>(defaultSeo);
-  const [design, setDesign] = useState<DesignSettings>(defaultDesign);
   const [payment, setPayment] = useState<PaymentSettings>(defaultPayment);
   const [delivery, setDelivery] = useState<DeliverySettings>(defaultDelivery);
   const [isLoading, setIsLoading] = useState(true);
@@ -122,8 +92,6 @@ const Settings = () => {
           facebook_url: (value.facebook_url as string) || (value.facebookUrl as string) || '',
           instagram_url: (value.instagram_url as string) || (value.instagramUrl as string) || '',
         });
-        if (setting.key === 'seo') setSeo({ ...defaultSeo, ...value });
-        if (setting.key === 'design') setDesign({ ...defaultDesign, ...value });
         if (setting.key === 'payment_settings') setPayment({ ...defaultPayment, ...value });
         if (setting.key === 'delivery_settings') setDelivery({ ...defaultDelivery, ...value });
       });
@@ -131,7 +99,7 @@ const Settings = () => {
     setIsLoading(false);
   };
 
-  const saveSettings = async (key: string, value: GeneralSettings | SeoSettings | DesignSettings | PaymentSettings | DeliverySettings) => {
+  const saveSettings = async (key: string, value: GeneralSettings | PaymentSettings | DeliverySettings) => {
     if (loadFailed) {
       toast({ title: 'Settings did not load', description: 'Reload the page before saving, so existing settings are not overwritten.', variant: 'destructive' });
       return;
@@ -186,18 +154,10 @@ const Settings = () => {
       </div>
 
       <Tabs defaultValue="general" className="space-y-6">
-        <TabsList className="grid h-auto w-full max-w-2xl grid-cols-5 p-1">
+        <TabsList className="grid h-auto w-full max-w-2xl grid-cols-3 p-1">
           <TabsTrigger value="general" aria-label="General" className="h-10 min-w-0 gap-2">
             <Building className="h-4 w-4" />
             <span className="hidden sm:inline">General</span>
-          </TabsTrigger>
-          <TabsTrigger value="seo" aria-label="SEO" className="h-10 min-w-0 gap-2">
-            <Search className="h-4 w-4" />
-            <span className="hidden sm:inline">SEO</span>
-          </TabsTrigger>
-          <TabsTrigger value="design" aria-label="Design" className="h-10 min-w-0 gap-2">
-            <Palette className="h-4 w-4" />
-            <span className="hidden sm:inline">Design</span>
           </TabsTrigger>
           <TabsTrigger value="payment" aria-label="Payment" className="h-10 min-w-0 gap-2">
             <CreditCard className="h-4 w-4" />
@@ -316,141 +276,6 @@ const Settings = () => {
 
               <div className="flex justify-end">
                 <Button onClick={() => saveSettings('general', general)} disabled={isSaving || loadFailed}>
-                  {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-                  Save Changes
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* SEO Settings */}
-        <TabsContent value="seo">
-          <Card>
-            <CardHeader>
-              <CardTitle>SEO Settings</CardTitle>
-              <CardDescription>Optimize your website for search engines</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="meta_title">Meta Title</Label>
-                <Input
-                  id="meta_title"
-                  value={seo.meta_title}
-                  onChange={(e) => setSeo({ ...seo, meta_title: e.target.value })}
-                  placeholder="Restaurant Name - Best Food in Town"
-                />
-                <p className="text-xs text-muted-foreground">Recommended: 50-60 characters</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="meta_description">Meta Description</Label>
-                <Textarea
-                  id="meta_description"
-                  value={seo.meta_description}
-                  onChange={(e) => setSeo({ ...seo, meta_description: e.target.value })}
-                  placeholder="Describe your restaurant in a few sentences..."
-                  rows={3}
-                />
-                <p className="text-xs text-muted-foreground">Recommended: 150-160 characters</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="keywords">Keywords</Label>
-                <Input
-                  id="keywords"
-                  value={seo.keywords}
-                  onChange={(e) => setSeo({ ...seo, keywords: e.target.value })}
-                  placeholder="restaurant, fine dining, local food, cuisine"
-                />
-                <p className="text-xs text-muted-foreground">Comma-separated list of keywords</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="og_image">Social Share Image URL</Label>
-                <Input
-                  id="og_image"
-                  value={seo.og_image}
-                  onChange={(e) => setSeo({ ...seo, og_image: e.target.value })}
-                  placeholder="https://..."
-                />
-                <p className="text-xs text-muted-foreground">Recommended size: 1200x630 pixels</p>
-              </div>
-
-              <div className="flex justify-end">
-                <Button onClick={() => saveSettings('seo', seo)} disabled={isSaving || loadFailed}>
-                  {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-                  Save Changes
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Design Settings */}
-        <TabsContent value="design">
-          <Card>
-            <CardHeader>
-              <CardTitle>Design Preferences</CardTitle>
-              <CardDescription>Customize the look and feel of your website</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="primary_color">Primary Color</Label>
-                <div className="flex gap-3">
-                  <Input
-                    id="primary_color"
-                    type="color"
-                    value={design.primary_color}
-                    onChange={(e) => setDesign({ ...design, primary_color: e.target.value })}
-                    className="w-16 h-10 p-1 cursor-pointer"
-                  />
-                  <Input
-                    value={design.primary_color}
-                    onChange={(e) => setDesign({ ...design, primary_color: e.target.value })}
-                    placeholder="#c4a574"
-                    className="flex-1"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label>Show Hero Video</Label>
-                  <p className="text-sm text-muted-foreground">Display a video in the hero section instead of an image</p>
-                </div>
-                <Switch
-                  checked={design.show_hero_video}
-                  onCheckedChange={(checked) => setDesign({ ...design, show_hero_video: checked })}
-                />
-              </div>
-
-              <div className="border-t pt-6">
-                <h3 className="font-medium mb-4">Hero Section</h3>
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="hero_title">Hero Title</Label>
-                    <Input
-                      id="hero_title"
-                      value={design.hero_title}
-                      onChange={(e) => setDesign({ ...design, hero_title: e.target.value })}
-                      placeholder="Welcome to Our Restaurant"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="hero_subtitle">Hero Subtitle</Label>
-                    <Input
-                      id="hero_subtitle"
-                      value={design.hero_subtitle}
-                      onChange={(e) => setDesign({ ...design, hero_subtitle: e.target.value })}
-                      placeholder="Experience culinary excellence"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-end">
-                <Button onClick={() => saveSettings('design', design)} disabled={isSaving || loadFailed}>
                   {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
                   Save Changes
                 </Button>

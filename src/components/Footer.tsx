@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import logo from "@/assets/logo.jpg";
 import { useSiteSettings, useOpeningHours } from "@/hooks/useSiteSettings";
 import AppDownloadModal from "./AppDownloadModal";
+import { GOOGLE_REVIEW_URL } from "./GoogleReviewCTA";
 
 const Footer = () => {
   const [appModalOpen, setAppModalOpen] = useState(false);
@@ -101,6 +102,26 @@ const Footer = () => {
                   </a>
                 </li>
               ))}
+              <li>
+                <Link to="/blog" className="text-primary-foreground/70 hover:text-secondary transition-colors">
+                  Blog
+                </Link>
+              </li>
+              <li>
+                <Link to="/events" className="text-primary-foreground/70 hover:text-secondary transition-colors">
+                  Events
+                </Link>
+              </li>
+              <li>
+                <a
+                  href={GOOGLE_REVIEW_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary-foreground/70 hover:text-secondary transition-colors"
+                >
+                  Review us on Google
+                </a>
+              </li>
             </ul>
           </div>
 
