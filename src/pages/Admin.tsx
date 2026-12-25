@@ -99,7 +99,7 @@ const navItems = [
 const navGroups = [
   { label: "Sales", paths: ["/69", "/69/orders", "/69/customers", "/69/reservations", "/69/contacts"] },
   { label: "Menu", paths: ["/69/menu", "/69/categories"] },
-  { label: "Content", paths: ["/69/blog", "/69/events", "/69/media"] },
+  { label: "Content", paths: ["/69/blog", "/69/events", "/69/media", "/69/reviews"] },
   { label: "Setup", paths: ["/69/hours", "/69/settings", "/69/seo"] },
 ];
 navItems.push({ path: "/69/customers", icon: Users, label: "Customers" });
@@ -223,7 +223,7 @@ const Admin = () => {
 
       {/* Sidebar */}
       <aside
-        className={`fixed top-0 left-0 h-full w-[280px] lg:w-64 bg-card border-r border-border z-40 transform transition-transform duration-300 ease-out lg:translate-x-0 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed top-0 left-0 h-full w-[280px] lg:w-64 bg-card border-r border-border z-40 flex flex-col transform transition-transform duration-300 ease-out lg:translate-x-0 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         {/* Desktop Header */}
         <div className="p-5 border-b border-border hidden lg:block">
@@ -239,7 +239,7 @@ const Admin = () => {
         </div>
 
         {/* Navigation */}
-        <ScrollArea className="h-[calc(100vh-180px)] lg:h-[calc(100vh-160px)] mt-14 lg:mt-0">
+        <ScrollArea className="flex-1 min-h-0 mt-14 lg:mt-0">
           <nav className="p-3 space-y-1">
             {navGroups.map((group) => (
               <section key={group.label}>
@@ -285,7 +285,7 @@ const Admin = () => {
         </ScrollArea>
 
         {/* Bottom Actions */}
-        <div className="absolute bottom-0 left-0 right-0 p-3 border-t border-border bg-card/50 backdrop-blur-sm space-y-1.5">
+        <div className="shrink-0 p-3 border-t border-border bg-card space-y-1.5">
           <Link
             to="/"
             className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-all duration-200 group"

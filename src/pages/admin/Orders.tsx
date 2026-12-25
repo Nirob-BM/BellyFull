@@ -16,6 +16,7 @@ import {
   FileSpreadsheet,
   FileText,
   FileJson,
+  ImageIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,8 +65,17 @@ interface Order {
   delivery_address: string | null;
   delivery_area: string | null;
   rejection_reason: string | null;
+  screenshot_url: string | null;
   created_at: string;
 }
+
+const safeScreenshotUrl = (url: string | null): string | null => {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
+  } catch { return null; }
+};
 
 const nextStatus = (order: Order): Order["order_status"] | null => {
   switch (order.order_status) {
@@ -311,14 +321,14 @@ const Orders = () => {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
+      <div className="flex flex-col gap-4">
+        <div className="relative w-full max-w-xl">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             placeholder="Search by name, phone, or transaction ID..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
+            className="pl-10 w-full"
           />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -411,6 +421,12 @@ const Orders = () => {
                       <Copy className="w-3 h-3" />
                     </Button>
                   </div>
+                  {safeScreenshotUrl(order.screenshot_url) && (
+                    <a href={safeScreenshotUrl(order.screenshot_url)!} target="_blank" rel="noopener noreferrer"
+                       className="inline-flex items-center gap-1 text-primary underline underline-offset-2">
+                      <ImageIcon className="w-4 h-4" /> Payment screenshot
+                    </a>
+                  )}
                   <span className="text-muted-foreground">
                     {format(new Date(order.created_at), "MMM dd, yyyy h:mm a")}
                   </span>
@@ -516,6 +532,15 @@ const Orders = () => {
                 </div>
                 {selectedOrder.sender_phone && (
                   <p className="text-sm text-muted-foreground">From: {selectedOrder.sender_phone}</p>
+                )}
+                {safeScreenshotUrl(selectedOrder.screenshot_url) ? (
+                  <a href={safeScreenshotUrl(selectedOrder.screenshot_url)!} target="_blank" rel="noopener noreferrer" className="block">
+                    <img src={safeScreenshotUrl(selectedOrder.screenshot_url)!} alt="Payment screenshot"
+                         className="mt-2 max-h-64 w-auto rounded-lg border object-contain" loading="lazy" />
+                    <span className="text-sm text-primary underline underline-offset-2">Open full screenshot</span>
+                  </a>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No payment screenshot</p>
                 )}
               </div>
 
