@@ -15,6 +15,13 @@
       "when": 1794931822826,
       "tag": "0001_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798198217825,
+      "tag": "0002_protect_hidden_records_and_submission_times",
+      "breakpoints": true
     }
   ]
 }

@@ -76,13 +76,8 @@ const Reservations = () => {
       body: {
         type: 'reservation',
         action: status,
-        recipientEmail: reservation.email,
-        recipientName: reservation.name,
         details: {
           reservationId: reservation.id,
-          date: reservation.date,
-          time: reservation.time,
-          guests: reservation.guests,
         },
       },
     });

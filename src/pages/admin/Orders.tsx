@@ -127,7 +127,6 @@ const Orders = () => {
     const channel = supabase
       .channel("orders-realtime")
       .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, (payload) => {
-        console.log("Order change:", payload);
         fetchOrders();
       })
       .subscribe();
@@ -143,11 +142,8 @@ const Orders = () => {
         body: {
           type: "order",
           action: status,
-          recipientEmail: order.user_email,
-          recipientName: order.user_name,
           details: {
             orderId: order.id,
-            amount: order.total_amount,
             rejectionReason: reason,
           },
         },

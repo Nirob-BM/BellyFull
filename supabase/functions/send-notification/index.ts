@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { z } from "npm:zod@3.23.8";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 
@@ -59,21 +60,30 @@ const sendEmail = async (to: string, subject: string, html: string) => {
   return response.json();
 };
 
-interface NotificationRequest {
-  type: "order" | "reservation";
-  action: "approved" | "rejected" | "confirmed" | "cancelled";
-  recipientEmail: string;
-  recipientName: string;
-  details: {
-    orderId?: string;
-    reservationId?: string;
-    amount?: number;
-    date?: string;
-    time?: string;
-    guests?: number;
-    rejectionReason?: string;
-  };
+interface NotificationDetails {
+  orderId?: string;
+  amount?: number;
+  date?: string;
+  time?: string;
+  guests?: number;
+  rejectionReason?: string;
 }
+
+const notificationSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("order"),
+    action: z.enum(["approved", "rejected"]),
+    details: z.object({
+      orderId: z.string().uuid(),
+      rejectionReason: z.string().max(1000).optional(),
+    }),
+  }),
+  z.object({
+    type: z.literal("reservation"),
+    action: z.enum(["confirmed", "cancelled"]),
+    details: z.object({ reservationId: z.string().uuid() }),
+  }),
+]);
 
 const getEmailStyles = () => `
   @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@400;500;600&display=swap');
@@ -304,7 +314,7 @@ const getEmailStyles = () => `
 const getOrderEmailContent = (
   action: string,
   name: string,
-  details: NotificationRequest["details"]
+  details: NotificationDetails
 ) => {
   const isApproved = action === "approved";
   
@@ -407,7 +417,7 @@ const getOrderEmailContent = (
 const getReservationEmailContent = (
   action: string,
   name: string,
-  details: NotificationRequest["details"]
+  details: NotificationDetails
 ) => {
   const isConfirmed = action === "confirmed";
   
@@ -550,9 +560,75 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    const { type, action, recipientEmail, recipientName, details }: NotificationRequest = await req.json();
+    const body = await req.json().catch(() => null);
+    const parsedRequest = notificationSchema.safeParse(body);
+    if (!parsedRequest.success) {
+      return new Response(
+        JSON.stringify({ error: "Invalid notification request" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
 
-    console.log(`Sending ${type} notification: ${action}`);
+    const { type, action, details: requestDetails } = parsedRequest.data;
+    let recipientEmail: string | null;
+    let recipientName: string;
+    let emailDetails: NotificationDetails;
+
+    if (type === "order") {
+      const { data: order, error } = await supabase
+        .from("orders")
+        .select("id, user_email, user_name, total_amount, order_status")
+        .eq("id", requestDetails.orderId)
+        .maybeSingle();
+
+      if (error || !order) {
+        return new Response(
+          JSON.stringify({ error: "Order not found" }),
+          { status: 404, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
+      if (order.order_status !== action) {
+        return new Response(
+          JSON.stringify({ error: "Order status has changed" }),
+          { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
+
+      recipientEmail = order.user_email;
+      recipientName = order.user_name;
+      emailDetails = {
+        orderId: order.id,
+        amount: Number(order.total_amount),
+        rejectionReason: requestDetails.rejectionReason,
+      };
+    } else {
+      const { data: reservation, error } = await supabase
+        .from("reservations")
+        .select("email, name, status, date, time, guests")
+        .eq("id", requestDetails.reservationId)
+        .maybeSingle();
+
+      if (error || !reservation) {
+        return new Response(
+          JSON.stringify({ error: "Reservation not found" }),
+          { status: 404, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
+      if (reservation.status !== action) {
+        return new Response(
+          JSON.stringify({ error: "Reservation status has changed" }),
+          { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
+
+      recipientEmail = reservation.email;
+      recipientName = reservation.name;
+      emailDetails = {
+        date: reservation.date,
+        time: reservation.time,
+        guests: reservation.guests,
+      };
+    }
 
     if (!recipientEmail) {
       return new Response(
@@ -562,10 +638,10 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const emailContent = type === "order"
-      ? getOrderEmailContent(action, recipientName, details)
-      : getReservationEmailContent(action, recipientName, details);
+      ? getOrderEmailContent(action, recipientName, emailDetails)
+      : getReservationEmailContent(action, recipientName, emailDetails);
 
-    const emailResponse = await sendEmail(
+    await sendEmail(
       recipientEmail,
       emailContent.subject,
       emailContent.html
@@ -574,7 +650,7 @@ const handler = async (req: Request): Promise<Response> => {
     console.log("Email sent successfully");
 
     return new Response(
-      JSON.stringify({ success: true, emailResponse }),
+      JSON.stringify({ success: true }),
       { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
     );
   } catch (error: any) {
