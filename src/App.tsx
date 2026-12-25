@@ -32,6 +32,9 @@ const Media = lazy(() => import("./pages/admin/Media"));
 const Settings = lazy(() => import("./pages/admin/Settings"));
 const SeoHealth = lazy(() => import("./pages/admin/SeoHealth"));
 const Reviews = lazy(() => import("./pages/admin/Reviews"));
+const Blog = lazy(() => import("./pages/Blog"));
+const BlogPost = lazy(() => import("./pages/BlogPost"));
+const EventsPage = lazy(() => import("./pages/EventsPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
@@ -60,6 +63,9 @@ const App = () => (
                 <Route path="/product/:id" element={<ProductDetails />} />
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/checkout" element={<Checkout />} />
+                <Route path="/blog" element={<Blog />} />
+                <Route path="/blog/:slug" element={<BlogPost />} />
+                <Route path="/events" element={<EventsPage />} />
                 <Route path="/69" element={<Admin />}>
                   <Route index element={<Dashboard />} />
                   <Route path="categories" element={<Categories />} />

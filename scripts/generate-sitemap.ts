@@ -28,6 +28,8 @@ const today = new Date().toISOString().split("T")[0];
 const staticEntries: SitemapEntry[] = [
   { path: "/", changefreq: "weekly", priority: "1.0", lastmod: today },
   { path: "/menu", changefreq: "weekly", priority: "0.9", lastmod: today },
+  { path: "/blog", changefreq: "weekly", priority: "0.7", lastmod: today },
+  { path: "/events", changefreq: "weekly", priority: "0.7", lastmod: today },
 ];
 
 async function getDynamicEntries(): Promise<SitemapEntry[]> {
@@ -42,12 +44,23 @@ async function getDynamicEntries(): Promise<SitemapEntry[]> {
       .select("id, updated_at")
       .eq("is_active", true);
     if (error) throw error;
-    return (data || []).map((row: { id: string; updated_at: string | null }) => ({
+    const productEntries = (data || []).map((row: { id: string; updated_at: string | null }) => ({
       path: `/product/${row.id}`,
       lastmod: row.updated_at ? row.updated_at.split("T")[0] : today,
       changefreq: "monthly" as const,
       priority: "0.7",
     }));
+    const { data: posts } = await supabase
+      .from("blog_posts")
+      .select("slug, updated_at")
+      .eq("is_published", true);
+    const blogEntries = (posts || []).map((row: { slug: string; updated_at: string | null }) => ({
+      path: `/blog/${row.slug}`,
+      lastmod: row.updated_at ? row.updated_at.split("T")[0] : today,
+      changefreq: "monthly" as const,
+      priority: "0.6",
+    }));
+    return [...productEntries, ...blogEntries];
   } catch (err) {
     console.warn("[sitemap] Failed to fetch dynamic entries:", err);
     return [];

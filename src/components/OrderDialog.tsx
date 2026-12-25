@@ -102,13 +102,20 @@ const OrderDialog = ({
                   size="icon"
                   variant="outline"
                   className="h-11 w-11 shrink-0"
-                  onClick={() => onQuantityChange(quantity + 1)}
+                  onClick={() => onQuantityChange(Math.min(20, quantity + 1))}
+                  disabled={quantity >= 20}
                   aria-label={`Increase quantity of ${item.name}`}
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </div>
             </div>
+
+            {quantity >= 20 && (
+              <p className="mt-3 text-center text-sm text-muted-foreground" role="status">
+                Maximum 20 per item. For larger orders, please call us.
+              </p>
+            )}
 
             {!canOrder && (
               <p className="mt-4 rounded-lg bg-destructive/10 px-3 py-2 text-center text-sm text-destructive">

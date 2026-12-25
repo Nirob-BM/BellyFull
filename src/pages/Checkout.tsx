@@ -540,7 +540,8 @@ const Checkout = () => {
                           variant="outline"
                           size="icon"
                           className="h-8 w-8"
-                          onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                          onClick={() => updateQuantity(item.id, Math.min(20, item.quantity + 1))}
+                          disabled={item.quantity >= 20}
                           aria-label={`Increase quantity of ${item.name}`}
                         >
                           <Plus className="w-3 h-3" />

@@ -427,7 +427,8 @@ const ProductDetails = () => {
                   <Button
                     size="icon"
                     variant="outline"
-                    onClick={() => setQuantity(quantity + 1)}
+                    onClick={() => setQuantity(Math.min(20, quantity + 1))}
+                    disabled={quantity >= 20}
                     aria-label="Increase quantity"
                   >
                     <Plus className="h-4 w-4" />
@@ -442,6 +443,11 @@ const ProductDetails = () => {
                   Add to Order - ৳{item.price * quantity}
                 </Button>
               </div>
+              {quantity >= 20 && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  Maximum 20 per item. For larger orders, please call us.
+                </p>
+              )}
             </motion.div>
           </div>
 
