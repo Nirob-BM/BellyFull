@@ -523,6 +523,10 @@ export type Database = {
         }
         Returns: Json
       }
+      get_admin_dashboard_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       get_public_payment_info: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -534,6 +538,8 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_restaurant_open: { Args: Record<PropertyKey, never>; Returns: boolean }
+      parse_time_to_minutes: { Args: { _value: string }; Returns: number }
     }
     Enums: {
       app_role: "admin" | "user"
