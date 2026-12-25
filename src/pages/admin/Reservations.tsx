@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CalendarDays, Check, X, Clock, Phone, Mail, Users, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PillButton } from '@/components/ui/animated-pill';
+import { ExpandingSearch } from '@/components/ui/expanding-search';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -213,17 +215,9 @@ const Reservations = () => {
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Reservation date tabs">
         {([['today', 'Today'], ['upcoming', 'Upcoming'], ['past', 'Past']] as [ReservationTab, string][]).map(([value, label]) => (
-          <Button
-            key={value}
-            role="tab"
-            aria-selected={tab === value}
-            aria-pressed={tab === value}
-            className="h-10"
-            variant={tab === value ? 'default' : 'outline'}
-            onClick={() => setTab(value)}
-          >
+          <PillButton key={value} role="tab" aria-selected={tab === value} active={tab === value} layoutId="reservation-tab-pill" onClick={() => setTab(value)}>
             {label}{tabCounts[value] !== null ? ` (${tabCounts[value]})` : ''}
-          </Button>
+          </PillButton>
         ))}
         <span className="self-center text-sm text-muted-foreground">Dates in Asia/Dhaka</span>
       </div>
