@@ -31,6 +31,7 @@ const Events = lazy(() => import("./pages/admin/Events"));
 const Media = lazy(() => import("./pages/admin/Media"));
 const Settings = lazy(() => import("./pages/admin/Settings"));
 const SeoHealth = lazy(() => import("./pages/admin/SeoHealth"));
+const Reviews = lazy(() => import("./pages/admin/Reviews"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
@@ -73,6 +74,7 @@ const App = () => (
                   <Route path="media" element={<Media />} />
                   <Route path="settings" element={<Settings />} />
                   <Route path="seo" element={<SeoHealth />} />
+                  <Route path="reviews" element={<Reviews />} />
                 </Route>
                 <Route path="*" element={<NotFound />} />
               </Routes>
