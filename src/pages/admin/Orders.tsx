@@ -47,6 +47,7 @@ import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { exportOrdersToCSV, exportOrdersToPDF, exportOrdersToJSON } from "@/lib/exportOrders";
 import { escapeIlikeTerm } from "@/lib/adminValidation";
 import { nextOrderStatus, type OrderStatus } from "@/lib/orderWorkflow";
+import { shortOrderId, formatPrice } from "@/lib/checkout";
 import { ToastAction } from "@/components/ui/toast";
 import {
   runActiveQuery, softDeleteRow, restoreRow, withDeletedFilter,
@@ -80,6 +81,13 @@ interface Order {
   rejection_reason: string | null;
   screenshot_url: string | null;
   created_at: string;
+  // Checkout A-F columns; optional until the checkout SQL is run.
+  order_note?: string | null;
+  scheduled_for?: string | null;
+  coupon_code?: string | null;
+  discount_amount?: number | null;
+  payment_verified?: boolean | null;
+  payment_verified_at?: string | null;
 }
 
 const safeScreenshotUrl = (url: string | null): string | null => {
@@ -283,6 +291,39 @@ const Orders = () => {
       setRejectionReason("");
     }
     setIsUpdating(false);
+  };
+
+  // bKash/Nagad exact-amount verification checklist flag. Until the
+  // checkout SQL adds payment_verified, the update fails gracefully.
+  const togglePaymentVerified = async (order: Order) => {
+    const next = !order.payment_verified;
+    const { error } = await supabase
+      .from("orders")
+      .update({
+        payment_verified: next,
+        payment_verified_at: next ? new Date().toISOString() : null,
+      })
+      .eq("id", order.id);
+    if (error) {
+      toast({
+        title: "Could not save verification",
+        description: "Run the checkout SQL (20261226170000_checkout_all.sql) first, then try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setOrders((current) =>
+      current.map((o) => (o.id === order.id ? { ...o, payment_verified: next } : o)),
+    );
+    setSelectedOrder((current) =>
+      current && current.id === order.id ? { ...current, payment_verified: next } : current,
+    );
+    toast({
+      title: next ? "Payment marked verified" : "Payment verification removed",
+      description: next
+        ? `Exact amount ${formatPrice(order.total_amount)} matched for order ${shortOrderId(order.id)}.`
+        : undefined,
+    });
   };
 
   const printInvoice = (order: Order) => {
@@ -527,7 +568,26 @@ const Orders = () => {
                   <span className="text-muted-foreground">
                     {formatDhakaDateTime(order.created_at)}
                   </span>
+                  <span className="font-mono text-muted-foreground">#{shortOrderId(order.id)}</span>
+                  {order.scheduled_for && (
+                    <Badge variant="outline">Scheduled: {formatDhakaDateTime(order.scheduled_for)}</Badge>
+                  )}
+                  {order.coupon_code && (
+                    <Badge variant="outline">
+                      {order.coupon_code} -{formatPrice(Number(order.discount_amount) || 0)}
+                    </Badge>
+                  )}
+                  {(order.payment_method === "bkash" || order.payment_method === "nagad") && (
+                    order.payment_verified
+                      ? <Badge className="bg-success/15 text-success">Payment verified</Badge>
+                      : <Badge variant="destructive">Verify exact amount {formatPrice(order.total_amount)}</Badge>
+                  )}
                 </div>
+                {order.order_note && (
+                  <p className="text-sm bg-muted rounded-lg px-3 py-2">
+                    <span className="font-medium">Note:</span> {order.order_note}
+                  </p>
+                )}
 
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" size="sm" onClick={() => setSelectedOrder(order)}>
@@ -643,6 +703,32 @@ const Orders = () => {
                 </div>
                 {selectedOrder.sender_phone && (
                   <p className="text-sm text-muted-foreground">From: {selectedOrder.sender_phone}</p>
+                )}
+                {(selectedOrder.payment_method === "bkash" || selectedOrder.payment_method === "nagad") && (
+                  <div className="space-y-2 pt-1">
+                    <p className="text-sm">
+                      {selectedOrder.payment_verified
+                        ? "✅ Exact amount verified in wallet statement."
+                        : `⚠️ Check wallet statement: exactly ${formatPrice(selectedOrder.total_amount)} from ${selectedOrder.sender_phone || "sender number missing"} with this Transaction ID.`}
+                    </p>
+                    <Button size="sm" variant={selectedOrder.payment_verified ? "outline" : "default"}
+                      onClick={() => void togglePaymentVerified(selectedOrder)}>
+                      {selectedOrder.payment_verified ? "Remove verification" : "Mark payment verified"}
+                    </Button>
+                  </div>
+                )}
+                {selectedOrder.coupon_code && (
+                  <p className="text-sm text-muted-foreground">
+                    Coupon {selectedOrder.coupon_code}: -{formatPrice(Number(selectedOrder.discount_amount) || 0)}
+                  </p>
+                )}
+                {selectedOrder.scheduled_for && (
+                  <p className="text-sm text-muted-foreground">
+                    Scheduled for: {formatDhakaDateTime(selectedOrder.scheduled_for)} (Asia/Dhaka)
+                  </p>
+                )}
+                {selectedOrder.order_note && (
+                  <p className="text-sm"><span className="font-medium">Order note:</span> {selectedOrder.order_note}</p>
                 )}
                 {safeScreenshotUrl(selectedOrder.screenshot_url) ? (
                   <a href={safeScreenshotUrl(selectedOrder.screenshot_url)!} target="_blank" rel="noopener noreferrer" className="block">

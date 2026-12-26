@@ -22,6 +22,7 @@ import {
   Users,
   Bell,
   Star,
+  Tag,
   MoreHorizontal,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -44,6 +45,7 @@ const navItems: NavItem[] = [
   { path: "/69", icon: LayoutDashboard, label: "Dashboard", exact: true },
   { path: "/69/orders", icon: Package, label: "Orders", badgeKey: "orders" },
   { path: "/69/customers", icon: Users, label: "Customers" },
+  { path: "/69/coupons", icon: Tag, label: "Coupons" },
   { path: "/69/reservations", icon: CalendarDays, label: "Reservations", badgeKey: "reservations" },
   { path: "/69/contacts", icon: MessageSquare, label: "Contact Submissions", badgeKey: "contacts" },
   { path: "/69/menu", icon: UtensilsCrossed, label: "Menu Manager" },
@@ -58,7 +60,7 @@ const navItems: NavItem[] = [
 ];
 
 const navGroups = [
-  { label: "Sales", paths: ["/69", "/69/orders", "/69/customers", "/69/reservations", "/69/contacts"] },
+  { label: "Sales", paths: ["/69", "/69/orders", "/69/customers", "/69/coupons", "/69/reservations", "/69/contacts"] },
   { label: "Menu", paths: ["/69/menu", "/69/categories"] },
   { label: "Content", paths: ["/69/blog", "/69/events", "/69/media", "/69/reviews"] },
   { label: "Setup", paths: ["/69/hours", "/69/settings", "/69/seo"] },
