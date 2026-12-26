@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useCart } from "@/contexts/CartContext";
 import { useOpeningStatus } from "@/hooks/useOpeningStatus";
 import { supabase } from "@/integrations/supabase/client";
+import { callOptionalRpc } from "@/lib/optionalRpc";
 import { BkashLogo, NagadLogo, CashOnDeliveryIcon, WhatsAppLogo } from "@/components/PaymentLogos";
 import { Helmet } from "react-helmet-async";
 import Header from "@/components/Header";
@@ -186,7 +187,7 @@ const Checkout = () => {
     if (!couponCode || step === "success") return;
     let cancelled = false;
     (async () => {
-      const { data, error } = await supabase.rpc("validate_coupon", {
+      const { data, error } = await callOptionalRpc("validate_coupon", {
         _code: couponCode, _subtotal: totalAmount,
       });
       if (cancelled) return;
@@ -284,7 +285,7 @@ const Checkout = () => {
     if (!code) { setCouponMessage("Enter a coupon code first."); return; }
     setCouponBusy(true);
     setCouponMessage(null);
-    const { data, error } = await supabase.rpc("validate_coupon", {
+    const { data, error } = await callOptionalRpc("validate_coupon", {
       _code: code, _subtotal: totalAmount,
     });
     setCouponBusy(false);

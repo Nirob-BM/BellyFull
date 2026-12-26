@@ -128,6 +128,52 @@ export type Database = {
         }
         Relationships: []
       }
+      coupons: {
+        Row: {
+          code: string
+          created_at: string
+          discount_type: string
+          discount_value: number
+          expires_at: string | null
+          id: string
+          is_active: boolean
+          max_discount: number | null
+          min_subtotal: number
+          starts_at: string | null
+          usage_limit: number | null
+          used_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          discount_type: string
+          discount_value: number
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          max_discount?: number | null
+          min_subtotal?: number
+          starts_at?: string | null
+          usage_limit?: number | null
+          used_count?: number
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          discount_type?: string
+          discount_value?: number
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          max_discount?: number | null
+          min_subtotal?: number
+          starts_at?: string | null
+          usage_limit?: number | null
+          used_count?: number
+        }
+        Relationships: []
+      }
       events: {
         Row: {
           created_at: string
@@ -293,16 +339,23 @@ export type Database = {
       }
       orders: {
         Row: {
+          coupon_code: string | null
           created_at: string
           deleted_at: string | null
           delivery_address: string | null
           delivery_area: string | null
           delivery_type: string | null
+          discount_amount: number
           id: string
+          idempotency_key: string | null
+          order_note: string | null
           order_status: string
           payment_method: string
+          payment_verified: boolean
+          payment_verified_at: string | null
           product_details: NonNullable<Json>
           rejection_reason: string | null
+          scheduled_for: string | null
           screenshot_url: string | null
           sender_phone: string | null
           total_amount: number
@@ -314,16 +367,23 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          coupon_code?: string | null
           created_at?: string
           deleted_at?: string | null
           delivery_address?: string | null
           delivery_area?: string | null
           delivery_type?: string | null
+          discount_amount?: number
           id?: string
+          idempotency_key?: string | null
+          order_note?: string | null
           order_status?: string
           payment_method: string
+          payment_verified?: boolean
+          payment_verified_at?: string | null
           product_details: NonNullable<Json>
           rejection_reason?: string | null
+          scheduled_for?: string | null
           screenshot_url?: string | null
           sender_phone?: string | null
           total_amount: number
@@ -334,16 +394,23 @@ export type Database = {
           user_phone: string
         }
         Update: {
+          coupon_code?: string | null
           created_at?: string
           deleted_at?: string | null
           delivery_address?: string | null
           delivery_area?: string | null
           delivery_type?: string | null
+          discount_amount?: number
           id?: string
+          idempotency_key?: string | null
+          order_note?: string | null
           order_status?: string
           payment_method?: string
+          payment_verified?: boolean
+          payment_verified_at?: string | null
           product_details?: NonNullable<Json>
           rejection_reason?: string | null
+          scheduled_for?: string | null
           screenshot_url?: string | null
           sender_phone?: string | null
           total_amount?: number
@@ -520,6 +587,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      coupon_discount: {
+        Args: {
+          _coupon: Omit<
+            Database["public"]["Tables"]["coupons"]["Row"],
+            Database["public"]["Tables"]["coupons"]["ComputedFields"]
+          >
+          _subtotal: number
+        }
+        Returns: number
+      }
       create_order: {
         Args: {
           _cart_items: Json
@@ -551,6 +628,7 @@ export type Database = {
         Returns: boolean
       }
       is_restaurant_open: { Args: Record<PropertyKey, never>; Returns: boolean }
+      normalize_bd_phone: { Args: { _phone: string }; Returns: string }
       parse_time_to_minutes: { Args: { _value: string }; Returns: number }
       rename_category: {
         Args: {

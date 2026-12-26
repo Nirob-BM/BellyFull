@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RESTAURANT_PHONE_DISPLAY, RESTAURANT_PHONE_TEL, WHATSAPP_NUMBER } from "@/lib/siteConfig";
 import { supabase } from "@/integrations/supabase/client";
+import { callOptionalRpc } from "@/lib/optionalRpc";
 import {
   normalizeBdPhone, formatPrice, shortOrderId, isMissingRpcError,
   TRACKING_STEPS, trackingStepIndex,
@@ -53,7 +54,7 @@ const TrackOrder = () => {
       return;
     }
     setBusy(true);
-    const { data, error: rpcError } = await supabase.rpc("track_order", {
+    const { data, error: rpcError } = await callOptionalRpc("track_order", {
       _order_id: orderId.trim(),
       _phone: normalizeBdPhone(phone) || phone,
     });
