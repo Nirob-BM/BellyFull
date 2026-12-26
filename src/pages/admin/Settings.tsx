@@ -382,13 +382,13 @@ const Settings = () => {
                   <div className="flex items-center gap-3">
                     <CashOnDeliveryIcon className="w-12 h-12" />
                     <div>
-                      <Label htmlFor="cod_enabled" className="font-semibold">Cash on Delivery</Label>
-                      <p className="text-sm text-muted-foreground">Allow customers to pay on delivery</p>
+                      <Label htmlFor="cod_enabled" className="font-semibold">Cash on Delivery / Pickup</Label>
+                      <p className="text-sm text-muted-foreground">Allow customers to pay cash on delivery or pickup</p>
                     </div>
                   </div>
                   <Switch
                     id="cod_enabled"
-                    aria-label="Cash on Delivery"
+                    aria-label="Cash on Delivery or Pickup"
                     checked={payment.cod_enabled}
                     onCheckedChange={(checked) => setPayment({ ...payment, cod_enabled: checked })}
                   />
