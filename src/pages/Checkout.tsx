@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { sanitizeImageUrl } from "@/lib/imageUrl";
 import { WHATSAPP_NUMBER } from "@/lib/siteConfig";
+import { isCashAvailable, cashShortLabel, cashHint, paymentLabel as paymentLabelFor } from "@/lib/paymentLabel";
 import { motion } from "framer-motion";
 import { ArrowLeft, CreditCard, CheckCircle, Copy, Plus, Minus, X, MapPin, Truck, Store, ShoppingBag } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -191,8 +192,8 @@ const Checkout = () => {
     paymentMethod: paymentMethod!,
   });
 
-  const paymentLabel = (m: PlacedOrder['paymentMethod']) =>
-    m === 'cod' ? 'Cash on Delivery' : m === 'whatsapp' ? 'WhatsApp' : m === 'bkash' ? 'bKash' : 'Nagad';
+  const paymentLabel = (m: PlacedOrder['paymentMethod'], dt: PlacedOrder['deliveryType'] = deliveryType) =>
+    paymentLabelFor(m, dt);
 
   const getNextSteps = (order: PlacedOrder): string[] => {
     if (order.paymentMethod === 'whatsapp') {
@@ -208,7 +209,9 @@ const Checkout = () => {
       return [
         `We'll call you at ${order.phone} to confirm your order.`,
         `Keep ৳${order.total.toFixed(0)} in cash ready.`,
-        "Pay the delivery person when your food arrives. Enjoy!",
+        order.deliveryType === 'delivery'
+          ? "Pay the delivery person when your food arrives. Enjoy!"
+          : "Pay cash at the restaurant when you pick up. Enjoy!",
       ];
     }
     return [
@@ -271,7 +274,7 @@ const Checkout = () => {
         } else if (msg.includes('restaurant_closed')) {
           description = "We're closed right now. Please order during opening hours.";
         } else if (msg.includes('cod_disabled')) {
-          description = "Cash on Delivery is currently unavailable. Please choose another payment method.";
+          description = "Cash payment is currently unavailable. Please choose another payment method.";
         } else if (msg.includes('rate_limited')) {
           description = "Too many orders from this phone number. Please wait a while and try again.";
         }
@@ -388,7 +391,7 @@ const Checkout = () => {
         } else if (msg.includes('restaurant_closed')) {
           description = "We're closed right now. Please order during opening hours.";
         } else if (msg.includes('cod_disabled')) {
-          description = "Cash on Delivery is currently unavailable. Please choose another payment method.";
+          description = "Cash payment is currently unavailable. Please choose another payment method.";
         } else if (msg.includes('rate_limited')) {
           description = "Too many orders from this phone number. Please wait a while and try again.";
         } else if (msg.includes('transaction_id_required')) {
@@ -703,7 +706,7 @@ const Checkout = () => {
                   <NagadLogo className="w-12 h-12" />
                   <span className="text-sm font-medium text-orange-600">Nagad</span>
                 </button>
-                {paymentSettings.cod_enabled && deliveryType === 'delivery' && (
+                {isCashAvailable(paymentSettings.cod_enabled, deliveryType) && (
                   <button
                     onClick={() => setPaymentMethod('cod')}
                     className={`p-4 rounded-xl border-2 transition-all flex flex-col items-center gap-2 ${
@@ -711,7 +714,7 @@ const Checkout = () => {
                     }`}
                   >
                     <CashOnDeliveryIcon className="w-12 h-12" />
-                    <span className="text-sm font-medium text-green-600">COD</span>
+                    <span className="text-sm font-medium text-green-600">{cashShortLabel(deliveryType)}</span>
                   </button>
                 )}
                 <button
@@ -726,7 +729,7 @@ const Checkout = () => {
               </div>
               {paymentMethod === 'cod' && (
                 <p className="text-sm text-muted-foreground text-center">
-                  Pay cash when your order arrives
+                  {cashHint(deliveryType)}
                 </p>
               )}
               {!paymentSettings.bkash_number && !paymentSettings.nagad_number && (
@@ -911,7 +914,7 @@ const Checkout = () => {
                 </div>
                 <div className="flex flex-wrap gap-x-6 gap-y-1 pt-2 text-muted-foreground">
                   <span><span className="font-medium text-foreground">Type:</span> {orderSummary.deliveryType === 'delivery' ? 'Home Delivery' : 'Pickup'}</span>
-                  <span><span className="font-medium text-foreground">Payment:</span> {paymentLabel(orderSummary.paymentMethod)}</span>
+                  <span><span className="font-medium text-foreground">Payment:</span> {paymentLabel(orderSummary.paymentMethod, orderSummary.deliveryType)}</span>
                 </div>
                 {orderSummary.deliveryType === 'delivery' && orderSummary.address && (
                   <p className="text-muted-foreground">
