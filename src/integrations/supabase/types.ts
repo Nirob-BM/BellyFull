@@ -97,6 +97,7 @@ export type Database = {
       contact_submissions: {
         Row: {
           created_at: string
+          deleted_at: string | null
           email: string
           id: string
           is_read: boolean | null
@@ -107,6 +108,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          deleted_at?: string | null
           email: string
           id?: string
           is_read?: boolean | null
@@ -116,58 +118,13 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deleted_at?: string | null
           email?: string
           id?: string
           is_read?: boolean | null
           message?: string
           name?: string
           phone?: string | null
-        }
-        Relationships: []
-      }
-      coupons: {
-        Row: {
-          code: string
-          created_at: string
-          discount_type: string
-          discount_value: number
-          expires_at: string | null
-          id: string
-          is_active: boolean
-          max_discount: number | null
-          min_subtotal: number
-          starts_at: string | null
-          usage_limit: number | null
-          used_count: number
-        }
-        ComputedFields: never
-        Insert: {
-          code: string
-          created_at?: string
-          discount_type: string
-          discount_value: number
-          expires_at?: string | null
-          id?: string
-          is_active?: boolean
-          max_discount?: number | null
-          min_subtotal?: number
-          starts_at?: string | null
-          usage_limit?: number | null
-          used_count?: number
-        }
-        Update: {
-          code?: string
-          created_at?: string
-          discount_type?: string
-          discount_value?: number
-          expires_at?: string | null
-          id?: string
-          is_active?: boolean
-          max_discount?: number | null
-          min_subtotal?: number
-          starts_at?: string | null
-          usage_limit?: number | null
-          used_count?: number
         }
         Relationships: []
       }
@@ -337,19 +294,13 @@ export type Database = {
       orders: {
         Row: {
           created_at: string
+          deleted_at: string | null
           delivery_address: string | null
           delivery_area: string | null
           delivery_type: string | null
-          coupon_code: string | null
-          discount_amount: number
           id: string
-          idempotency_key: string | null
-          order_note: string | null
           order_status: string
           payment_method: string
-          payment_verified: boolean
-          payment_verified_at: string | null
-          scheduled_for: string | null
           product_details: NonNullable<Json>
           rejection_reason: string | null
           screenshot_url: string | null
@@ -364,21 +315,15 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          deleted_at?: string | null
           delivery_address?: string | null
           delivery_area?: string | null
           delivery_type?: string | null
-          coupon_code?: string | null
-          discount_amount?: number
           id?: string
-          idempotency_key?: string | null
-          order_note?: string | null
           order_status?: string
           payment_method: string
-          payment_verified?: boolean
-          payment_verified_at?: string | null
           product_details: NonNullable<Json>
           rejection_reason?: string | null
-          scheduled_for?: string | null
           screenshot_url?: string | null
           sender_phone?: string | null
           total_amount: number
@@ -390,21 +335,15 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deleted_at?: string | null
           delivery_address?: string | null
           delivery_area?: string | null
           delivery_type?: string | null
-          coupon_code?: string | null
-          discount_amount?: number
           id?: string
-          idempotency_key?: string | null
-          order_note?: string | null
           order_status?: string
           payment_method?: string
-          payment_verified?: boolean
-          payment_verified_at?: string | null
           product_details?: NonNullable<Json>
           rejection_reason?: string | null
-          scheduled_for?: string | null
           screenshot_url?: string | null
           sender_phone?: string | null
           total_amount?: number
@@ -448,6 +387,7 @@ export type Database = {
         Row: {
           created_at: string
           date: string
+          deleted_at: string | null
           email: string
           guests: number
           id: string
@@ -462,6 +402,7 @@ export type Database = {
         Insert: {
           created_at?: string
           date: string
+          deleted_at?: string | null
           email: string
           guests: number
           id?: string
@@ -475,6 +416,7 @@ export type Database = {
         Update: {
           created_at?: string
           date?: string
+          deleted_at?: string | null
           email?: string
           guests?: number
           id?: string
@@ -491,6 +433,7 @@ export type Database = {
         Row: {
           comment: string | null
           created_at: string
+          deleted_at: string | null
           id: string
           is_approved: boolean
           menu_item_id: string
@@ -501,6 +444,7 @@ export type Database = {
         Insert: {
           comment?: string | null
           created_at?: string
+          deleted_at?: string | null
           id?: string
           is_approved?: boolean
           menu_item_id: string
@@ -510,6 +454,7 @@ export type Database = {
         Update: {
           comment?: string | null
           created_at?: string
+          deleted_at?: string | null
           id?: string
           is_approved?: boolean
           menu_item_id?: string
@@ -587,19 +532,7 @@ export type Database = {
           _user_email: string
           _user_name: string
           _user_phone: string
-          _coupon_code?: string | null
-          _idempotency_key?: string | null
-          _order_note?: string | null
-          _scheduled_for?: string | null
         }
-        Returns: Json
-      }
-      track_order: {
-        Args: { _order_id: string; _phone: string }
-        Returns: Json
-      }
-      validate_coupon: {
-        Args: { _code: string; _subtotal: number }
         Returns: Json
       }
       get_admin_dashboard_stats: {
@@ -619,6 +552,17 @@ export type Database = {
       }
       is_restaurant_open: { Args: Record<PropertyKey, never>; Returns: boolean }
       parse_time_to_minutes: { Args: { _value: string }; Returns: number }
+      rename_category: {
+        Args: {
+          _category_id: string
+          _description: string
+          _icon_url: string
+          _is_visible: boolean
+          _new_name: string
+          _new_slug: string
+        }
+        Returns: number
+      }
     }
     Enums: {
       app_role: "admin" | "user"
