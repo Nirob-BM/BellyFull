@@ -125,6 +125,52 @@ export type Database = {
         }
         Relationships: []
       }
+      coupons: {
+        Row: {
+          code: string
+          created_at: string
+          discount_type: string
+          discount_value: number
+          expires_at: string | null
+          id: string
+          is_active: boolean
+          max_discount: number | null
+          min_subtotal: number
+          starts_at: string | null
+          usage_limit: number | null
+          used_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          discount_type: string
+          discount_value: number
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          max_discount?: number | null
+          min_subtotal?: number
+          starts_at?: string | null
+          usage_limit?: number | null
+          used_count?: number
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          discount_type?: string
+          discount_value?: number
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          max_discount?: number | null
+          min_subtotal?: number
+          starts_at?: string | null
+          usage_limit?: number | null
+          used_count?: number
+        }
+        Relationships: []
+      }
       events: {
         Row: {
           created_at: string
@@ -294,9 +340,16 @@ export type Database = {
           delivery_address: string | null
           delivery_area: string | null
           delivery_type: string | null
+          coupon_code: string | null
+          discount_amount: number
           id: string
+          idempotency_key: string | null
+          order_note: string | null
           order_status: string
           payment_method: string
+          payment_verified: boolean
+          payment_verified_at: string | null
+          scheduled_for: string | null
           product_details: NonNullable<Json>
           rejection_reason: string | null
           screenshot_url: string | null
@@ -314,11 +367,18 @@ export type Database = {
           delivery_address?: string | null
           delivery_area?: string | null
           delivery_type?: string | null
+          coupon_code?: string | null
+          discount_amount?: number
           id?: string
+          idempotency_key?: string | null
+          order_note?: string | null
           order_status?: string
           payment_method: string
+          payment_verified?: boolean
+          payment_verified_at?: string | null
           product_details: NonNullable<Json>
           rejection_reason?: string | null
+          scheduled_for?: string | null
           screenshot_url?: string | null
           sender_phone?: string | null
           total_amount: number
@@ -333,11 +393,18 @@ export type Database = {
           delivery_address?: string | null
           delivery_area?: string | null
           delivery_type?: string | null
+          coupon_code?: string | null
+          discount_amount?: number
           id?: string
+          idempotency_key?: string | null
+          order_note?: string | null
           order_status?: string
           payment_method?: string
+          payment_verified?: boolean
+          payment_verified_at?: string | null
           product_details?: NonNullable<Json>
           rejection_reason?: string | null
+          scheduled_for?: string | null
           screenshot_url?: string | null
           sender_phone?: string | null
           total_amount?: number
@@ -520,7 +587,19 @@ export type Database = {
           _user_email: string
           _user_name: string
           _user_phone: string
+          _coupon_code?: string | null
+          _idempotency_key?: string | null
+          _order_note?: string | null
+          _scheduled_for?: string | null
         }
+        Returns: Json
+      }
+      track_order: {
+        Args: { _order_id: string; _phone: string }
+        Returns: Json
+      }
+      validate_coupon: {
+        Args: { _code: string; _subtotal: number }
         Returns: Json
       }
       get_admin_dashboard_stats: {
