@@ -462,10 +462,10 @@ const Checkout = () => {
       let { data, error } = await supabase.rpc("create_order", {
         ...baseArgs,
         _idempotency_key: idempotencyKeyRef.current,
-        _order_note: formData.orderNote.trim() || null,
+        _order_note: formData.orderNote.trim() || undefined,
         _scheduled_for: scheduleLater && formData.scheduledFor
-          ? new Date(formData.scheduledFor).toISOString() : null,
-        _coupon_code: appliedCoupon?.code || null,
+          ? new Date(formData.scheduledFor).toISOString() : undefined,
+        _coupon_code: appliedCoupon?.code || undefined,
       });
       let usedFallback = false;
       if (error && isMissingRpcError(error)) {
