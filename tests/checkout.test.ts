@@ -114,3 +114,34 @@ test("trackingStepIndex maps workflow statuses", () => {
   assert.equal(trackingStepIndex("delivered"), 4);
   assert.equal(trackingStepIndex("rejected"), -1);
 });
+
+test("WhatsApp checkout requires name, valid phone and delivery address", () => {
+  const errors = validateCheckoutFields(
+    { ...base, fullName: "  ", phone: "12345", deliveryAddress: "" },
+    { deliveryType: "delivery", paymentMethod: "whatsapp" },
+  );
+  assert.ok(errors.fullName);
+  assert.ok(errors.phone);
+  assert.ok(errors.deliveryAddress);
+});
+
+test("WhatsApp pickup needs no address; short/junk delivery address is rejected", () => {
+  const pickup = validateCheckoutFields(base,
+    { deliveryType: "pickup", paymentMethod: "whatsapp" });
+  assert.deepEqual(pickup, {});
+  const short = validateCheckoutFields(
+    { ...base, deliveryAddress: "x" },
+    { deliveryType: "delivery", paymentMethod: "whatsapp" },
+  );
+  assert.ok(short.deliveryAddress);
+  const ok = validateCheckoutFields(
+    { ...base, deliveryAddress: "House 12, Rothkhola Road" },
+    { deliveryType: "delivery", paymentMethod: "whatsapp" },
+  );
+  assert.deepEqual(ok, {});
+  const junkName = validateCheckoutFields(
+    { ...base, fullName: "12345" },
+    { deliveryType: "pickup", paymentMethod: "whatsapp" },
+  );
+  assert.ok(junkName.fullName);
+});

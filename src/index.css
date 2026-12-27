@@ -59,6 +59,7 @@
     --brand-gold-dark: 38 85% 45%;
     /* Darkened gold for TEXT on cream/white (>=4.5:1); --brand-gold stays for fills */
     --gold-text: 36 85% 30%;
+    --gold-text-strong: 34 85% 24%;
     --brand-teal: 175 45% 20%;
     --brand-teal-light: 175 35% 35%;
     --brand-cream: 45 33% 97%;
@@ -103,6 +104,11 @@
 
     --destructive: 0 62% 50%;
     --destructive-foreground: 0 0% 100%;
+
+    /* On dark teal the light-mode dark gold is unreadable (~3:1);
+       gold text flips to the bright brand gold (~9.7:1). */
+    --gold-text: 43 89% 55%;
+    --gold-text-strong: 43 80% 70%;
 
     --border: 175 30% 20%;
     --input: 175 30% 20%;
@@ -172,7 +178,7 @@
 
   .text-gradient-gold {
     /* Text use: dark stops only, so it stays readable on cream/white */
-    @apply bg-gradient-to-r from-gold-text via-brand-gold-dark to-gold-text bg-clip-text text-transparent;
+    @apply bg-gradient-to-r from-gold-text via-gold-text-strong to-gold-text bg-clip-text text-transparent;
   }
 
   .bg-gradient-hero {

@@ -6,6 +6,8 @@
 
 - [Home](/): Restaurant overview, popular dishes, reservations, location, and FAQs.
 - [Menu](/menu): Full menu with categories, search, and sorting across all dishes.
+- [Blog](/blog): Stories, dishes and updates from Belly Full.
+- [Events](/events): Upcoming events and special occasions.
 
 ## Optional
 

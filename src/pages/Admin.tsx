@@ -31,7 +31,7 @@ import { useOpeningStatus } from "@/hooks/useOpeningStatus";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
 import { runActiveQuery, withDeletedFilter } from "@/lib/softDelete";
-import { Helmet } from "react-helmet-async";
+import Seo from "@/components/Seo";
 
 type NavItem = {
   path: string;
@@ -150,7 +150,15 @@ const Admin = () => {
   }, [user, isAdmin, loadBadges]);
 
   const handleSignOut = async () => {
-    await signOut();
+    const { error } = await signOut();
+    if (error) {
+      toast({
+        title: "Sign out failed",
+        description: error.message || "You are still signed in. Please try again.",
+        variant: "destructive",
+      });
+      return;
+    }
     toast({
       title: "Signed out",
       description: "You have been logged out successfully.",
@@ -228,18 +236,14 @@ const Admin = () => {
 
   return (
     <div className="admin-shell min-h-screen bg-background">
-      <Helmet>
-        <title>Admin Dashboard — Belly Full</title>
-        <meta
-          name="description"
-          content="Belly Full admin dashboard — manage menu, orders, reservations, blog and site settings."
-        />
-        <meta name="robots" content="noindex,nofollow" />
-        <link rel="canonical" href="https://bellyfull.lovable.app/69" />
-        <meta property="og:title" content="Belly Full Admin" />
-        <meta property="og:description" content="Internal admin dashboard for Belly Full restaurant." />
-        <meta property="og:url" content="https://bellyfull.lovable.app/69" />
-      </Helmet>
+      <Seo
+        title="Admin Dashboard — Belly Full"
+        description="Belly Full admin dashboard — manage menu, orders, reservations, blog and site settings."
+        path="/69"
+        ogTitle="Belly Full Admin"
+        ogDescription="Internal admin dashboard for Belly Full restaurant."
+        noindex
+      />
 
       {/* Sidebar / mobile drawer */}
       <aside

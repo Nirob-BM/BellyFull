@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, Star } from "lucide-react";
 import coverImage from "@/assets/cover-opt.jpg";
+import { GOOGLE_RATING, GOOGLE_REVIEW_COUNT } from "@/lib/siteConfig";
 import coverAvif from "@/assets/cover-opt.jpg?w=480;800;1280;1920&format=avif&as=srcset";
 import coverWebp from "@/assets/cover-opt.jpg?w=480;800;1280;1920&format=webp&as=srcset";
 import coverJpeg from "@/assets/cover-opt.jpg?w=480;800;1280;1920&format=jpeg&as=srcset";
@@ -111,8 +112,8 @@ const Hero = () => {
             className="mt-8 sm:mt-12 w-full flex flex-wrap justify-around items-center gap-y-4 max-w-lg mx-auto"
           >
             {[
-              { value: "4.0★", label: "Google Rating" },
-              { value: "222", label: "Google Reviews" },
+              { value: `${GOOGLE_RATING.toFixed(1)}★`, label: "Google Rating" },
+              { value: String(GOOGLE_REVIEW_COUNT), label: "Google Reviews" },
               { value: "11", label: "Dishes" },
             ].map((stat) => (
               <div key={stat.label} className="text-center min-w-[80px]">

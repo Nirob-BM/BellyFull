@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Helmet } from "react-helmet-async";
+import Seo from "@/components/Seo";
 import { CalendarDays, Clock, Loader2 } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -61,14 +61,7 @@ const EventsPage = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>Events — Belly Full Restaurant, Kishoreganj</title>
-        <meta name="description" content="Upcoming events and special occasions at Belly Full Restaurant in Kishoreganj." />
-        <link rel="canonical" href="https://bellyfull.lovable.app/events" />
-        <meta property="og:title" content="Events — Belly Full Restaurant" />
-        <meta property="og:description" content="Upcoming events and special occasions at Belly Full Restaurant in Kishoreganj." />
-        <meta property="og:url" content="https://bellyfull.lovable.app/events" />
-      </Helmet>
+      <Seo title="Events — Belly Full Restaurant, Kishoreganj" description="Upcoming events and special occasions at Belly Full Restaurant in Kishoreganj." path="/events" ogTitle="Events — Belly Full Restaurant" />
       <Header />
       <main className="pt-28 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-20">
         <div className="container">

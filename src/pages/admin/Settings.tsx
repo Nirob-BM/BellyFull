@@ -13,6 +13,7 @@ import { BkashLogo, NagadLogo, CashOnDeliveryIcon } from '@/components/PaymentLo
 import {
   isValidBdMobile, normalizeBdMobile, isValidEmail, isValidHttpUrl, isValidPhone, isNonNegativeAmount,
 } from '@/lib/adminValidation';
+import { parseGeneralSettings, parsePaymentSettings, parseDeliverySettings } from '@/lib/adminData';
 
 interface GeneralSettings {
   restaurant_name: string;
@@ -30,6 +31,8 @@ interface PaymentSettings {
   bkash_number: string;
   nagad_number: string;
   cod_enabled: boolean;
+  bkash_type?: string;
+  nagad_type?: string;
 }
 
 interface DeliverySettings {
@@ -87,16 +90,12 @@ const Settings = () => {
     } else if (data) {
       setLoadFailed(false);
       data.forEach((setting) => {
-        const value = setting.value as Record<string, unknown>;
-        if (setting.key === 'general') setGeneral({
-          ...defaultGeneral, ...value,
-          restaurant_name: (value.restaurant_name as string) || (value.restaurantName as string) || defaultGeneral.restaurant_name,
-          google_maps_url: (value.google_maps_url as string) || (value.googleMapsUrl as string) || '',
-          facebook_url: (value.facebook_url as string) || (value.facebookUrl as string) || '',
-          instagram_url: (value.instagram_url as string) || (value.instagramUrl as string) || '',
-        });
-        if (setting.key === 'payment_settings') setPayment({ ...defaultPayment, ...value });
-        if (setting.key === 'delivery_settings') setDelivery({ ...defaultDelivery, ...value });
+        // Defensive parse: unknown/wrong-typed JSON never spreads into
+        // state (a string/array/number value falls back to defaults
+        // field-by-field instead of crashing the form on .trim() etc.).
+        if (setting.key === 'general') setGeneral(parseGeneralSettings(setting.value, defaultGeneral));
+        if (setting.key === 'payment_settings') setPayment(parsePaymentSettings(setting.value, defaultPayment));
+        if (setting.key === 'delivery_settings') setDelivery(parseDeliverySettings(setting.value, defaultDelivery));
       });
     }
     setIsLoading(false);

@@ -1,22 +1,36 @@
 User-agent: Googlebot
 Allow: /
+Disallow: /69
 Disallow: /auth
 Disallow: /checkout
+Disallow: /track-order
 
 User-agent: Bingbot
 Allow: /
+Disallow: /69
 Disallow: /auth
 Disallow: /checkout
+Disallow: /track-order
 
 User-agent: Twitterbot
 Allow: /
+Disallow: /69
+Disallow: /auth
+Disallow: /checkout
+Disallow: /track-order
 
 User-agent: facebookexternalhit
 Allow: /
+Disallow: /69
+Disallow: /auth
+Disallow: /checkout
+Disallow: /track-order
 
 User-agent: *
 Allow: /
+Disallow: /69
 Disallow: /auth
 Disallow: /checkout
+Disallow: /track-order
 
 Sitemap: https://bellyfull.lovable.app/sitemap.xml

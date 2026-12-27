@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Helmet } from "react-helmet-async";
+import Seo from "@/components/Seo";
 import { ArrowLeft, CalendarDays, Loader2 } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -48,15 +48,15 @@ const BlogPost = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>{post ? `${post.title} — Belly Full Blog` : "Blog — Belly Full Restaurant"}</title>
-        <meta name="description" content={description} />
-        {post && <link rel="canonical" href={`https://bellyfull.lovable.app/blog/${post.slug}`} />}
-        {post && <meta property="og:title" content={post.title} />}
-        {post && <meta property="og:description" content={description} />}
-        {post && <meta property="og:url" content={`https://bellyfull.lovable.app/blog/${post.slug}`} />}
-        {img && <meta property="og:image" content={img} />}
-      </Helmet>
+      <Seo
+        title={post ? `${post.title} — Belly Full Blog` : "Blog — Belly Full Restaurant"}
+        description={description}
+        path={post ? `/blog/${post.slug}` : "/blog"}
+        ogTitle={post ? post.title : undefined}
+        image={img}
+        type="article"
+        noindex={!loading && !post}
+      />
       <Header />
       <main className="pb-20 pt-28">
         <div className="container">

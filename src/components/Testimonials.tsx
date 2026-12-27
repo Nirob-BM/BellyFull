@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { motion, useInView } from "framer-motion";
 import { Star, Quote } from "lucide-react";
 import GoogleReviewCTA from "./GoogleReviewCTA";
+import { GOOGLE_RATING, GOOGLE_REVIEW_COUNT } from "@/lib/siteConfig";
 
 const testimonials = [
   {
@@ -106,11 +107,11 @@ const Testimonials = () => {
           <div className="inline-flex items-center gap-3 px-6 py-3 rounded-full bg-card border border-border shadow-elegant">
             <div className="flex gap-0.5">
               {[...Array(5)].map((_, i) => (
-                <Star key={i} className={`h-5 w-5 text-gold-text ${i < 4 ? "fill-gold-text" : "fill-none opacity-40"}`} />
+                <Star key={i} className={`h-5 w-5 text-gold-text ${i < Math.round(GOOGLE_RATING) ? "fill-gold-text" : "fill-none opacity-40"}`} />
               ))}
             </div>
-            <span className="font-semibold text-foreground">4.0/5</span>
-            <span className="text-muted-foreground">based on 222 Google reviews</span>
+            <span className="font-semibold text-foreground">{GOOGLE_RATING.toFixed(1)}/5</span>
+            <span className="text-muted-foreground">based on {GOOGLE_REVIEW_COUNT} Google reviews</span>
           </div>
         </motion.div>
 

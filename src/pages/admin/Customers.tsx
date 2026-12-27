@@ -43,6 +43,7 @@ const Customers = () => {
   const [selected, setSelected] = useState<Customer | null>(null);
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<CustomerSort>("spent");
+  const [truncated, setTruncated] = useState(false);
   useEffect(() => {
     let alive = true;
     const load = async () => {
@@ -50,20 +51,27 @@ const Customers = () => {
       setError(false);
       try {
         const all: Order[] = [];
-        for (let start = 0; ; start += 1000) {
+        // Bounded: newest 5,000 orders only, so the browser never
+        // downloads the full order history (PII) as the shop grows.
+        // One extra row detects truncation so the UI can say so.
+        const MAX_ORDERS = 5000;
+        for (let start = 0; start <= MAX_ORDERS; start += 1000) {
           const result = await runActiveQuery((apply) => {
             const q = supabase
               .from("orders")
               .select("id,user_name,user_phone,user_email,created_at,order_status,total_amount,product_details")
               .order("created_at", { ascending: false })
               .order("id");
-            return (apply ? withDeletedFilter(q, "active") : q).range(start, start + 999);
+            return (apply ? withDeletedFilter(q, "active") : q).range(start, Math.min(start + 999, MAX_ORDERS));
           });
           if (result.error) throw result.error;
           all.push(...result.data);
           if (result.data.length < 1000) break;
         }
-        if (alive) setOrders(all);
+        if (alive) {
+          setTruncated(all.length > MAX_ORDERS);
+          setOrders(all.slice(0, MAX_ORDERS));
+        }
       } catch {
         if (alive) setError(true);
       } finally {
@@ -194,6 +202,12 @@ const Customers = () => {
       ) : (
         <>
           <p className="text-sm text-muted-foreground">{filtered.length} customers · dates in Asia/Dhaka</p>
+          {truncated && (
+            <p role="alert" className="text-sm text-warning bg-warning/10 rounded-lg px-3 py-2">
+              Showing customers from the newest 5,000 orders only — older orders are not
+              included in search, totals or export.
+            </p>
+          )}
           {pageCount > 1 && (
             <div className="flex items-center gap-2">
               <Button variant="outline" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>Previous</Button>

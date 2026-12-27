@@ -40,7 +40,13 @@ const EventsPage = lazy(() => import("./pages/EventsPage"));
 const TrackOrder = lazy(() => import("./pages/TrackOrder"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
-const queryClient = new QueryClient();
+// Shared public-data cache: concurrent sections dedupe to one request
+// and remounts within a minute reuse it (realtime invalidates sooner).
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { staleTime: 60_000, gcTime: 5 * 60_000, retry: 1 },
+  },
+});
 
 const PageLoader = () => (
   <div className="min-h-screen flex items-center justify-center">

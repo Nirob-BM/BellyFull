@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, useInView } from "framer-motion";
 import { Flame, Leaf, Star, ShoppingBag, Loader2, Eye } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import OrderDialog from "@/components/OrderDialog";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
-import { supabase } from "@/integrations/supabase/client";
+import { useActiveMenuItems } from "@/hooks/usePublicData";
 import { useCart } from "@/contexts/CartContext";
 import { useOpeningStatus } from "@/hooks/useOpeningStatus";
 import { resolveImageUrl, sanitizeImageUrl } from "@/lib/imageUrl";
@@ -61,23 +61,12 @@ interface MenuItem {
   prep_time_minutes?: number | null;
 }
 
-interface Category {
-  id: string;
-  name: string;
-  icon_url: string | null;
-  is_visible: boolean;
-  sort_order: number;
-}
-
 const Menu = () => {
   const navigate = useNavigate();
   const [activeCategory, setActiveCategory] = useState("All");
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [lightboxItem, setLightboxItem] = useState<MenuItem | null>(null);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<MenuItem | null>(null);
@@ -93,28 +82,14 @@ const Menu = () => {
     ? `${nextOpeningLabel}. You can still browse the menu.`
     : "Ordering reopens with our next service.";
 
-  useEffect(() => {
-    fetchData();
-
-    // Live updates: refetch when admin edits menu items or categories
-    const channel = supabase
-      .channel('featured-menu-live-updates')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => fetchData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => fetchData())
-      .subscribe();
-
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') fetchData();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', onVisible);
-
-    return () => {
-      supabase.removeChannel(channel);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', onVisible);
-    };
-  }, []);
+  // Shared cache with CategoryShowcase/PopularItems/MenuPage; realtime
+  // invalidation (single channel) replaces the old per-component
+  // channel + focus/visibility refetch.
+  const { data: menuRows, isLoading } = useActiveMenuItems<MenuItem>();
+  const menuItems = useMemo(
+    () => applyDishConsistencyList(menuRows ?? []).slice(0, 12),
+    [menuRows],
+  );
 
   useEffect(() => {
     const updateMaxVisible = () => {
@@ -127,36 +102,6 @@ const Menu = () => {
     window.addEventListener('resize', updateMaxVisible);
     return () => window.removeEventListener('resize', updateMaxVisible);
   }, []);
-
-  const fetchData = async () => {
-    // Fetch categories and menu items in parallel
-    const [categoriesResult, menuResult] = await Promise.all([
-      supabase
-        .from('categories')
-        .select('*')
-        .eq('is_visible', true)
-        .order('sort_order', { ascending: true }),
-      supabase
-        .from('menu_items')
-        .select('*')
-        .eq('is_active', true)
-        .order('sort_order', { ascending: true })
-    ]);
-
-    if (categoriesResult.error) {
-      console.error('Error fetching categories:', categoriesResult.error);
-    } else {
-      setCategories(categoriesResult.data || []);
-    }
-
-    if (menuResult.error) {
-      console.error('Error fetching menu items:', menuResult.error);
-    } else {
-      // Fetch enough items for responsive 2-row limits (desktop needs up to 8)
-      setMenuItems(applyDishConsistencyList(menuResult.data || []).slice(0, 12));
-    }
-    setIsLoading(false);
-  };
 
   const filteredItems = activeCategory === "All" 
     ? menuItems 

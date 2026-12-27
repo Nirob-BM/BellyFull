@@ -1,9 +1,11 @@
 import { lazy, Suspense } from "react";
-import { Helmet } from "react-helmet-async";
+import Seo from "@/components/Seo";
 import Header from "@/components/Header";
 import Hero from "@/components/Hero";
 import ComingSoonBanner from "@/components/ComingSoonBanner";
 import heroAvifPreload from "@/assets/cover-opt.jpg?w=480;800;1280;1920&format=avif&as=srcset";
+import { useOpeningStatus } from "@/hooks/useOpeningStatus";
+import { buildOpeningHoursSpecification } from "@/lib/openingHours";
 
 // Defer non-critical below-the-fold sections so the hero paints first.
 const About = lazy(() => import("@/components/About"));
@@ -14,6 +16,7 @@ const Reservation = lazy(() => import("@/components/Reservation"));
 const Testimonials = lazy(() => import("@/components/Testimonials"));
 const Location = lazy(() => import("@/components/Location"));
 const FAQ = lazy(() => import("@/components/FAQ"));
+const BlogTeasers = lazy(() => import("@/components/BlogTeasers"));
 const Footer = lazy(() => import("@/components/Footer"));
 const WhatsAppButton = lazy(() => import("@/components/WhatsAppButton"));
 
@@ -28,19 +31,31 @@ const faqSchema = {
     { "@type": "Question", name: "Is parking available?", acceptedAnswer: { "@type": "Answer", text: "Yes, parking is available near the restaurant and on Rothkhola Road." } },
     { "@type": "Question", name: "Do you offer takeaway and delivery?", acceptedAnswer: { "@type": "Answer", text: "Yes — takeaway and delivery within Kishoreganj city. Minimum order applies for delivery." } },
     { "@type": "Question", name: "Can you accommodate large groups or private events?", acceptedAnswer: { "@type": "Answer", text: "Yes, we host groups of up to 50 people. Contact us in advance for custom arrangements." } },
-    { "@type": "Question", name: "What are your payment options?", acceptedAnswer: { "@type": "Answer", text: "We accept cash, bKash, Nagad, and major debit/credit cards." } },
+    { "@type": "Question", name: "What are your payment options?", acceptedAnswer: { "@type": "Answer", text: "We accept cash, bKash and Nagad." } },
   ],
 };
 
 const Index = () => {
   // Hash scrolling is owned by App's ScrollToHash (retry + re-scroll).
+  // Structured-data hours come from the same shared opening-hours query
+  // as the footer/Location, so they can never disagree (the static
+  // Restaurant schema in index.html intentionally omits hours).
+  const { hours } = useOpeningStatus();
+  const restaurantHoursSchema = {
+    "@context": "https://schema.org",
+    "@type": "Restaurant",
+    "@id": "https://bellyfull.lovable.app/#restaurant",
+    openingHoursSpecification: buildOpeningHoursSpecification(hours),
+  };
 
   return (
     <div className="min-h-screen">
-      <Helmet>
-        <title>Belly Full — Multicuisine Restaurant in Kishoreganj</title>
-        <meta name="description" content="Belly Full is Kishoreganj's first authentic multicuisine restaurant & cafe — Bengali, Indian and international flavors. Book a table today." />
-        <link rel="canonical" href="https://bellyfull.lovable.app/" />
+      <Seo
+        title="Belly Full — Multicuisine Restaurant in Kishoreganj"
+        description="Belly Full is Kishoreganj's first authentic multicuisine restaurant & cafe — Bengali, Indian and international flavors. Book a table today."
+        path="/"
+        ogDescription="Kishoreganj's first authentic multicuisine restaurant & cafe."
+      >
         <link
           rel="preload"
           as="image"
@@ -49,11 +64,10 @@ const Index = () => {
           imageSizes="100vw"
           fetchPriority="high"
         />
-        <meta property="og:title" content="Belly Full — Multicuisine Restaurant in Kishoreganj" />
-        <meta property="og:description" content="Kishoreganj's first authentic multicuisine restaurant & cafe." />
-        <meta property="og:url" content="https://bellyfull.lovable.app/" />
         <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
-      </Helmet>
+        {hours.length > 0 && (
+          <script type="application/ld+json">{JSON.stringify(restaurantHoursSchema)}</script>
+        )}      </Seo>
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:bg-primary focus:text-primary-foreground focus:px-4 focus:py-2 focus:rounded-md focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-secondary"
@@ -72,6 +86,7 @@ const Index = () => {
           <Reservation />
           <Testimonials />
           <Location />
+          <BlogTeasers />
           <FAQ />
         </Suspense>
       </main>

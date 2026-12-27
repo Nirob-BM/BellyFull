@@ -1,6 +1,8 @@
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
+
+// jspdf + jspdf-autotable (~360 KB with html2canvas/dompurify) are loaded
+// dynamically inside exportOrdersToPDF only, so opening Orders — let alone
+// the public site — never downloads them. CSV/JSON export stays instant.
 
 interface OrderItem {
   id: string;
@@ -74,7 +76,11 @@ export const exportOrdersToCSV = (orders: Order[], filename: string = 'orders') 
   document.body.removeChild(link);
 };
 
-export const exportOrdersToPDF = (orders: Order[], filename: string = 'orders') => {
+export const exportOrdersToPDF = async (orders: Order[], filename: string = 'orders') => {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
   const doc = new jsPDF();
 
   // Title

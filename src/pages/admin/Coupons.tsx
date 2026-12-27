@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice } from "@/lib/checkout";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
+import { validateCouponForm } from "@/lib/adminData";
 
 interface Coupon {
   id: string;
@@ -53,26 +54,14 @@ const Coupons = () => {
   useEffect(() => { void fetchCoupons(); }, [fetchCoupons]);
 
   const createCoupon = async () => {
-    const code = form.code.trim().toUpperCase();
-    const value = Number(form.discountValue);
-    if (!/^[A-Z0-9][A-Z0-9_-]{2,63}$/.test(code)) {
-      toast({ title: "Invalid code", description: "Use 3-64 letters, numbers, - or _.", variant: "destructive" });
-      return;
-    }
-    if (!Number.isFinite(value) || value <= 0 || (form.discountType === "percent" && value > 100)) {
-      toast({ title: "Invalid discount", description: "Percent must be 1-100; fixed amount must be above 0.", variant: "destructive" });
+    if (saving) return; // double-submit guard
+    const result = validateCouponForm(form);
+    if (!result.ok) {
+      toast({ title: result.title, description: result.description, variant: "destructive" });
       return;
     }
     setSaving(true);
-    const { error } = await supabase.from("coupons").insert({
-      code,
-      discount_type: form.discountType,
-      discount_value: value,
-      min_subtotal: Math.max(0, Number(form.minSubtotal) || 0),
-      max_discount: form.maxDiscount ? Number(form.maxDiscount) : null,
-      expires_at: form.expiresAt ? new Date(form.expiresAt).toISOString() : null,
-      usage_limit: form.usageLimit ? Math.max(1, Math.floor(Number(form.usageLimit))) : null,
-    });
+    const { error } = await supabase.from("coupons").insert(result.payload);
     setSaving(false);
     if (error) {
       toast({
@@ -83,7 +72,7 @@ const Coupons = () => {
       });
       return;
     }
-    toast({ title: "Coupon created", description: code });
+    toast({ title: "Coupon created", description: result.payload.code });
     setForm({ code: "", discountType: "percent", discountValue: "10", minSubtotal: "0", maxDiscount: "", expiresAt: "", usageLimit: "" });
     void fetchCoupons();
   };

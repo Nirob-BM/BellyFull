@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
   parseHolidayClosures, holidayOn, dhakaDayKey, addDaysToKey,
   type HolidayClosure,
 } from "@/lib/adminRemaining";
+import {
+  FALLBACK_OPENING_HOURS,
+  parseTimeToMinutes,
+  formatMinutes,
+  formatRange,
+  type OpeningHourRow,
+} from "@/lib/openingHours";
+import { publicQueryKeys, useRealtimeInvalidation } from "@/hooks/usePublicData";
 
-export interface OpeningHourRow {
-  day_of_week: number;
-  day_name: string;
-  open_time: string | null;
-  close_time: string | null;
-  is_closed: boolean | null;
-}
+export type { OpeningHourRow };
+export { parseTimeToMinutes, formatMinutes, formatRange };
 
 const TIME_ZONE = "Asia/Dhaka";
 
@@ -24,39 +28,6 @@ const DAY_NAMES = [
   "Friday",
   "Saturday",
 ];
-
-/** Parse "11:00", "11:00:00", "11:00 AM", "11 PM" into minutes from midnight. */
-export const parseTimeToMinutes = (value: string | null): number | null => {
-  if (!value) return null;
-  const match = value
-    .trim()
-    .toLowerCase()
-    .match(/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(am|pm)?$/);
-  if (!match) return null;
-  let hours = parseInt(match[1], 10);
-  const minutes = match[2] ? parseInt(match[2], 10) : 0;
-  const suffix = match[3];
-  if (suffix === "pm" && hours < 12) hours += 12;
-  if (suffix === "am" && hours === 12) hours = 0;
-  if (hours > 23 || minutes > 59) return null;
-  return hours * 60 + minutes;
-};
-
-export const formatMinutes = (minutes: number): string => {
-  const normalized = ((minutes % 1440) + 1440) % 1440;
-  const h24 = Math.floor(normalized / 60);
-  const m = normalized % 60;
-  const suffix = h24 >= 12 ? "PM" : "AM";
-  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return `${h12}:${m.toString().padStart(2, "0")} ${suffix}`;
-};
-
-export const formatRange = (open: string | null, close: string | null): string => {
-  const o = parseTimeToMinutes(open);
-  const c = parseTimeToMinutes(close);
-  if (o === null || c === null) return "Closed";
-  return `${formatMinutes(o)} – ${formatMinutes(c)}`;
-};
 
 /** Current day index (0=Sunday) and minutes-of-day in the restaurant's timezone. */
 const getLocalNow = (now: Date) => {
@@ -97,55 +68,60 @@ export interface OpeningStatus {
   closingLabel: string | null;
 }
 
+const NO_HOURS: OpeningHourRow[] = [];
+const NO_HOLIDAYS: HolidayClosure[] = [];
+
+interface OpeningStatusData {
+  hours: OpeningHourRow[];
+  holidays: HolidayClosure[];
+}
+
+/**
+ * One shared query + one realtime channel for every consumer
+ * (header, banner, cart, menu, location, footer, checkout…).
+ * Previously each instance fetched opening_hours + site_settings and
+ * opened its own "opening-hours-status" channel.
+ */
+const fetchOpeningStatus = async (): Promise<OpeningStatusData> => {
+  const [hoursResult, holidayResult] = await Promise.all([
+    supabase
+      .from("opening_hours")
+      .select("day_of_week, day_name, open_time, close_time, is_closed")
+      .order("day_of_week"),
+    // Holiday closures live in site_settings (public-read after the
+    // item-6 SQL adds the key to the allowlist; before that this simply
+    // returns nothing for visitors and weekly hours apply as before).
+    supabase
+      .from("site_settings")
+      .select("value")
+      .eq("key", "holiday_closures")
+      .maybeSingle(),
+  ]);
+  if (hoursResult.error) {
+    console.error("Error fetching opening hours:", hoursResult.error);
+  }
+  const rows = (hoursResult.data as OpeningHourRow[] | null) ?? [];
+  return {
+    // Empty/error: canonical fallback so footer, Location, ordering
+    // gate and structured data still agree on the same hours.
+    hours: rows.length > 0 ? rows : FALLBACK_OPENING_HOURS,
+    holidays: parseHolidayClosures(holidayResult.data?.value),
+  };
+};
+
 export const useOpeningStatus = (): OpeningStatus => {
-  const [hours, setHours] = useState<OpeningHourRow[]>([]);
-  const [holidays, setHolidays] = useState<HolidayClosure[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  useRealtimeInvalidation(
+    "opening-hours-status",
+    ["opening_hours", "site_settings"],
+    [publicQueryKeys.openingStatus, publicQueryKeys.siteSettings],
+  );
+  const { data, isLoading } = useQuery({
+    queryKey: publicQueryKeys.openingStatus,
+    queryFn: fetchOpeningStatus,
+  });
+  const hours = data?.hours ?? NO_HOURS;
+  const holidays = data?.holidays ?? NO_HOLIDAYS;
   const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    let active = true;
-    const fetchHours = async () => {
-      const { data, error } = await supabase
-        .from("opening_hours")
-        .select("day_of_week, day_name, open_time, close_time, is_closed")
-        .order("day_of_week");
-      if (!active) return;
-      if (error) console.error("Error fetching opening hours:", error);
-      setHours((data as OpeningHourRow[]) || []);
-      // Holiday closures live in site_settings (public-read after the
-      // item-6 SQL adds the key to the allowlist; before that this simply
-      // returns nothing for visitors and weekly hours apply as before).
-      const { data: holidayRow } = await supabase
-        .from("site_settings")
-        .select("value")
-        .eq("key", "holiday_closures")
-        .maybeSingle();
-      if (!active) return;
-      setHolidays(parseHolidayClosures(holidayRow?.value));
-      setIsLoading(false);
-    };
-    fetchHours();
-
-    const channel = supabase
-      .channel("opening-hours-status")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "opening_hours" },
-        () => fetchHours()
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "site_settings" },
-        () => fetchHours()
-      )
-      .subscribe();
-
-    return () => {
-      active = false;
-      supabase.removeChannel(channel);
-    };
-  }, []);
 
   // Re-evaluate every 30 seconds so the status flips without a reload.
   useEffect(() => {

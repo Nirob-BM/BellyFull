@@ -25,7 +25,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import BlurImage from "@/components/ui/blur-image";
 import { sanitizeImageUrl } from "@/lib/imageUrl";
-import { Helmet } from "react-helmet-async";
+import Seo from "@/components/Seo";
 
 
 // Import local dish images as fallbacks
@@ -275,17 +275,15 @@ const ProductDetails = () => {
           : `Order ${item.name} from Belly Full restaurant in Kishoreganj — authentic ${item.category} prepared fresh with quality ingredients. Dine in, takeaway or delivery available.`;
         const metaDesc = baseDesc.slice(0, 155);
         return (
-          <Helmet>
-            <title>{`${item.name} — Belly Full`}</title>
-            <meta name="description" content={metaDesc} />
-            <link rel="canonical" href={`https://bellyfull.lovable.app/product/${item.id}`} />
-            <meta property="og:title" content={`${item.name} — Belly Full`} />
-            <meta property="og:description" content={metaDesc} />
-            <meta property="og:url" content={`https://bellyfull.lovable.app/product/${item.id}`} />
-            <meta property="og:type" content="product" />
-            {images[0] && <meta property="og:image" content={images[0]} />}
+          <Seo
+            title={`${item.name} — Belly Full`}
+            description={metaDesc}
+            path={`/product/${item.id}`}
+            image={images[0]}
+            type="product"
+          >
             <script type="application/ld+json">{JSON.stringify(productSchema)}</script>
-          </Helmet>
+          </Seo>
         );
       })()}
       <Header />

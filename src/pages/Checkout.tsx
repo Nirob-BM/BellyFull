@@ -25,7 +25,7 @@ import { useOpeningStatus } from "@/hooks/useOpeningStatus";
 import { supabase } from "@/integrations/supabase/client";
 import { callOptionalRpc } from "@/lib/optionalRpc";
 import { BkashLogo, NagadLogo, CashOnDeliveryIcon, WhatsAppLogo } from "@/components/PaymentLogos";
-import { Helmet } from "react-helmet-async";
+import Seo from "@/components/Seo";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 
@@ -394,6 +394,12 @@ const Checkout = () => {
         : "We're closed right now. Please order during opening hours.";
     if (msg.includes("cod_disabled")) return "Cash payment is currently unavailable. Please choose another payment method.";
     if (msg.includes("rate_limited")) return "Too many orders from this phone number. Please wait a while and try again.";
+    if (msg.includes("idempotency_payload_mismatch"))
+      return "This order attempt was already used with different details. Please refresh the page and place a new order.";
+    if (msg.includes("restaurant_closed_at_scheduled_time"))
+      return "The restaurant is closed at your scheduled time. Pick a time during opening hours.";
+    if (msg.includes("delivery_settings_missing"))
+      return "Home delivery is temporarily unavailable. Please choose pickup or contact us.";
     if (msg.includes("transaction_id_required")) return "Please enter your transaction ID.";
     if (msg.includes("invalid_transaction_id")) return "That transaction ID does not look valid. Please check and try again.";
     if (msg.includes("sender_phone_required") || msg.includes("invalid_sender_phone"))
@@ -618,10 +624,12 @@ const Checkout = () => {
   if (items.length === 0 && step !== "success") {
     return (
       <div className="min-h-screen bg-background flex flex-col">
-        <Helmet>
-          <title>Your Cart — Belly Full</title>
-          <meta name="robots" content="noindex" />
-        </Helmet>
+        <Seo
+          title="Your Cart — Belly Full"
+          description="Your Belly Full cart — review your dishes and complete checkout for pickup or delivery in Kishoreganj."
+          path="/checkout"
+          noindex
+        />
         <div className="print:hidden"><Header /></div>
         <main className="flex flex-1 items-start justify-center px-4 pb-16 pt-28">
           <div className="w-full max-w-2xl space-y-6">
@@ -667,15 +675,14 @@ const Checkout = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>{step === "success" ? "Order Confirmed — Belly Full" : "Checkout — Belly Full"}</title>
-        <meta name="description" content="Review your order and complete checkout securely with bKash, Nagad or cash on delivery at Belly Full Kishoreganj." />
-        <meta name="robots" content="noindex,nofollow" />
-        <link rel="canonical" href="https://bellyfull.lovable.app/checkout" />
-        <meta property="og:title" content="Checkout — Belly Full" />
-        <meta property="og:description" content="Complete your Belly Full order — pickup or delivery in Kishoreganj." />
-        <meta property="og:url" content="https://bellyfull.lovable.app/checkout" />
-      </Helmet>
+      <Seo
+        title={step === "success" ? "Order Confirmed — Belly Full" : "Checkout — Belly Full"}
+        description="Review your order and complete checkout securely with bKash, Nagad or cash on delivery at Belly Full Kishoreganj."
+        path="/checkout"
+        ogTitle="Checkout — Belly Full"
+        ogDescription="Complete your Belly Full order — pickup or delivery in Kishoreganj."
+        noindex
+      />
       <main className="max-w-2xl mx-auto p-4 py-8" id="checkout-main">
         <div className="flex items-center justify-between gap-3 flex-wrap mb-8 print:hidden">
           <div className="flex items-center gap-4">

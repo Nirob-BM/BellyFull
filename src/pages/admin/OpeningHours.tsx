@@ -42,6 +42,10 @@ const OpeningHours = () => {
   const [holidayLabel, setHolidayLabel] = useState('');
   const [holidayError, setHolidayError] = useState('');
   const [isSavingHolidays, setIsSavingHolidays] = useState(false);
+  // Holidays may only be saved after a successful load: saving from the
+  // initial empty list after a failed load would wipe every closure.
+  const [holidaysLoaded, setHolidaysLoaded] = useState(false);
+  const [hoursLoadFailed, setHoursLoadFailed] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -55,10 +59,21 @@ const OpeningHours = () => {
       .select('value')
       .eq('key', 'holiday_closures')
       .maybeSingle();
-    if (!error) setHolidays(parseHolidayClosures(data?.value));
+    if (error) {
+      setHolidaysLoaded(false);
+      toast({ title: 'Holiday closures did not load', description: 'Adding/removing closures is paused so existing ones are not overwritten. Reload the page to retry.', variant: 'destructive' });
+      return false;
+    }
+    setHolidays(parseHolidayClosures(data?.value));
+    setHolidaysLoaded(true);
+    return true;
   };
 
   const saveHolidays = async (list: HolidayClosure[]) => {
+    if (!holidaysLoaded) {
+      toast({ title: 'Holiday closures did not load', description: 'Reload the page before changing closures, so existing ones are not overwritten.', variant: 'destructive' });
+      return false;
+    }
     setIsSavingHolidays(true);
     const { error } = await supabase
       .from('site_settings')
@@ -97,8 +112,10 @@ const OpeningHours = () => {
       .order('day_of_week', { ascending: true });
 
     if (error) {
+      setHoursLoadFailed(true);
       toast({ title: 'Error', description: 'Failed to fetch opening hours', variant: 'destructive' });
     } else {
+      setHoursLoadFailed(false);
       setHours(data || []);
     }
     setIsLoading(false);
@@ -115,6 +132,10 @@ const OpeningHours = () => {
   });
 
   const saveHours = async () => {
+    if (hoursLoadFailed || hours.length === 0) {
+      toast({ title: 'Opening hours did not load', description: 'There is nothing safe to save. Reload the page and try again.', variant: 'destructive' });
+      return;
+    }
     if (Object.keys(errors).length) {
       setShowErrors(true);
       toast({ title: 'Check opening hours', description: 'Fix the highlighted days before saving.', variant: 'destructive' });
@@ -150,7 +171,7 @@ const OpeningHours = () => {
           <h1 className="font-display text-3xl font-bold text-foreground">Opening Hours</h1>
           <p className="text-muted-foreground">Configure your restaurant's operating hours</p>
         </div>
-        <Button onClick={saveHours} disabled={isSaving || isLoading} className="h-10 self-start bg-primary text-primary-foreground sm:self-auto">
+        <Button onClick={saveHours} disabled={isSaving || isLoading || hoursLoadFailed || hours.length === 0} className="h-10 self-start bg-primary text-primary-foreground sm:self-auto">
           <Save className="h-4 w-4 mr-2" />
           {isSaving ? 'Saving...' : 'Save Changes'}
         </Button>
@@ -158,6 +179,10 @@ const OpeningHours = () => {
 
       {isLoading ? (
         <div className="text-center py-12">Loading...</div>
+      ) : hours.length === 0 ? (
+        <Card><CardContent className="py-12 text-center text-muted-foreground">
+          Opening hours could not be loaded. Reload the page before saving anything.
+        </CardContent></Card>
       ) : (
         <Card>
           <CardHeader>
@@ -281,12 +306,14 @@ const OpeningHours = () => {
                 onChange={(e) => setHolidayLabel(e.target.value)}
               />
             </div>
-            <Button className="h-10" disabled={isSavingHolidays || !holidayDate} onClick={() => void handleAddHoliday()}>
+            <Button className="h-10" disabled={isSavingHolidays || !holidayDate || !holidaysLoaded} onClick={() => void handleAddHoliday()}>
               <Plus className="h-4 w-4 mr-1" /> Add closure
             </Button>
           </div>
           {holidayError && <p id="holiday-error" role="alert" className="text-sm text-destructive">{holidayError}</p>}
-          {holidays.length === 0 ? (
+          {!holidaysLoaded ? (
+            <p role="alert" className="text-sm text-destructive">Holiday closures could not be loaded, so changes are paused. Reload the page to retry.</p>
+          ) : holidays.length === 0 ? (
             <p className="text-sm text-muted-foreground">No holiday closures set.</p>
           ) : (
             <ul className="space-y-2">
@@ -300,7 +327,7 @@ const OpeningHours = () => {
                     variant="ghost"
                     size="sm"
                     className="h-10 text-destructive"
-                    disabled={isSavingHolidays}
+                    disabled={isSavingHolidays || !holidaysLoaded}
                     aria-label={`Remove holiday closure on ${h.date}`}
                     onClick={() => void handleRemoveHoliday(h.date)}
                   >
