@@ -600,10 +600,14 @@ export type Database = {
       create_order: {
         Args: {
           _cart_items: Json
+          _coupon_code?: string
           _delivery_address: string
           _delivery_area: string
           _delivery_type: string
+          _idempotency_key?: string
+          _order_note?: string
           _payment_method: string
+          _scheduled_for?: string
           _sender_phone: string
           _transaction_id: string
           _user_email: string
@@ -640,6 +644,14 @@ export type Database = {
           _new_slug: string
         }
         Returns: number
+      }
+      track_order: {
+        Args: { _order_id: string; _phone: string }
+        Returns: Json
+      }
+      validate_coupon: {
+        Args: { _code: string; _subtotal: number }
+        Returns: Json
       }
     }
     Enums: {
