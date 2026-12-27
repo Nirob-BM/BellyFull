@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import { fetchActiveMenuCategories } from "@/lib/menu";
+import { useMemo, useRef } from "react";
+import { useActiveMenuItems, useVisibleCategories } from "@/hooks/usePublicData";
 import { motion, useInView } from "framer-motion";
 import { Link } from "react-router-dom";
 import { 
@@ -8,7 +8,6 @@ import {
   Grape, Cake, Wine, Beer, GlassWater, CupSoda, Milk, Flame, Leaf, Wheat, ChefHat,
   LucideIcon
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 
 // Map of preset icon names to their components
@@ -33,49 +32,25 @@ interface CategoryWithCount extends Category {
 }
 
 const CategoryShowcase = () => {
-  const [categories, setCategories] = useState<CategoryWithCount[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true, margin: "100px" });
+  // Shared cache: same categories/menu_items the Menu section uses.
+  const { data: categoryRows, isLoading: categoriesLoading } =
+    useVisibleCategories<Category>();
+  const { data: menuItems, isLoading: itemsLoading } =
+    useActiveMenuItems<{ category: string }>();
+  const isLoading = categoriesLoading || itemsLoading;
 
-  useEffect(() => {
-    fetchCategoriesWithCounts();
-  }, []);
-
-  const fetchCategoriesWithCounts = async () => {
-    // Fetch categories and menu items in parallel
-    const [categoriesResult, menuItemsResult] = await Promise.all([
-      supabase
-        .from('categories')
-        .select('*')
-        .eq('is_visible', true)
-        .order('sort_order', { ascending: true }),
-      fetchActiveMenuCategories()
-    ]);
-
-    if (categoriesResult.error) {
-      console.error('Error fetching categories:', categoriesResult.error);
-      setIsLoading(false);
-      return;
-    }
-
-    // Count items per category
+  const categories = useMemo<CategoryWithCount[]>(() => {
     const itemCounts: Record<string, number> = {};
-    if (menuItemsResult.data) {
-      menuItemsResult.data.forEach(item => {
-        itemCounts[item.category] = (itemCounts[item.category] || 0) + 1;
-      });
+    for (const item of menuItems ?? []) {
+      itemCounts[item.category] = (itemCounts[item.category] || 0) + 1;
     }
-
-    // Merge counts with categories
-    const categoriesWithCounts: CategoryWithCount[] = (categoriesResult.data || []).map(cat => ({
+    return (categoryRows ?? []).map((cat) => ({
       ...cat,
-      itemCount: itemCounts[cat.name] || 0
+      itemCount: itemCounts[cat.name] || 0,
     }));
-
-    setCategories(categoriesWithCounts);
-    setIsLoading(false);
-  };
+  }, [categoryRows, menuItems]);
 
   if (isLoading) {
     return (

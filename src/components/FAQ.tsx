@@ -31,7 +31,7 @@ const faqs = [
   },
   {
     question: "What are your payment options?",
-    answer: "We accept cash, bKash, Nagad, and major debit/credit cards. For corporate events, we can also arrange invoice-based payments with prior agreement.",
+    answer: "We accept cash, bKash and Nagad. For corporate events, we can also arrange invoice-based payments with prior agreement.",
   },
 ];
 

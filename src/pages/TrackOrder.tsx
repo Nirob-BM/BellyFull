@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Phone, MessageCircle, Search, CheckCircle, XCircle } from "lucide-react";
 import Header from "@/components/Header";
+import Seo from "@/components/Seo";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,6 +81,12 @@ const TrackOrder = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      <Seo
+        title="Track Your Order — Belly Full"
+        description="Track your Belly Full order with your Order ID and mobile number."
+        path="/track-order"
+        noindex
+      />
       <Header />
       <main className="container py-28 max-w-2xl">
         <h1 className="font-display text-3xl font-bold mb-4 text-center">Track your order</h1>

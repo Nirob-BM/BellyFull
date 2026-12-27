@@ -49,3 +49,23 @@ export const sanitizeCart = (raw: unknown): CartItem[] => {
 
 export const clampCartQuantity = (quantity: number): number =>
   Math.min(Math.max(1, Math.floor(quantity) || 1), MAX_ITEM_QUANTITY);
+
+/** Remove one line entirely (drawer/checkout remove button). */
+export const removeCartItem = (items: CartItem[], id: string): CartItem[] =>
+  items.filter((i) => i.id !== id);
+
+/**
+ * Set a line's quantity. <= 0 removes the line; values above the cap
+ * clamp. The drawer disables its minus button at 1 so removal is
+ * always the explicit remove action there.
+ */
+export const updateCartQuantity = (
+  items: CartItem[],
+  id: string,
+  quantity: number,
+): CartItem[] => {
+  if (!Number.isFinite(quantity) || quantity <= 0) return removeCartItem(items, id);
+  return items.map((i) =>
+    i.id === id ? { ...i, quantity: clampCartQuantity(quantity) } : i,
+  );
+};

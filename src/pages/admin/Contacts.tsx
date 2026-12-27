@@ -11,6 +11,7 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { ToastAction } from '@/components/ui/toast';
 import { runActiveQuery, softDeleteRow, restoreRow, withDeletedFilter, SOFT_DELETE_SQL_HINT, type SoftDeleteClient } from '@/lib/softDelete';
 import { formatDhakaDateTime } from '@/lib/adminRemaining';
+import { escapeIlikeTerm } from '@/lib/adminValidation';
 
 interface ContactSubmission {
   id: string;
@@ -30,33 +31,52 @@ const Contacts = () => {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterUnread, setFilterUnread] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showDeleted, setShowDeleted] = useState(false);
   const nextOffset = useRef(0);
-  const fetching = useRef(false);
+  // Sequence guard: only the newest fetch may write state, so a slow
+  // earlier search can never overwrite a newer one (and no fetch is
+  // silently dropped while another is in flight).
+  const fetchSeq = useRef(0);
   const { toast } = useToast();
 
   useEffect(() => {
-    fetchSubmissions();
+    const timer = setTimeout(() => setDebouncedSearch(searchQuery), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    void fetchSubmissions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showDeleted]);
+  }, [showDeleted, debouncedSearch, filterUnread]);
 
   const fetchSubmissions = async (append = false) => {
-    if (fetching.current) return;
-    fetching.current = true;
+    const seq = ++fetchSeq.current;
     if (append) setIsLoadingMore(true);
+    else setIsLoading(true);
     const offset = append ? nextOffset.current : 0;
+    // Search + unread filter run on the server, so they cover every
+    // message — not just the 25 rows already loaded.
+    const term = escapeIlikeTerm(debouncedSearch);
     const { data, error } = await runActiveQuery((apply) => {
-      const q = supabase
+      let q = supabase
         .from('contact_submissions')
         .select('*')
         .order('created_at', { ascending: false })
         .order('id', { ascending: false });
+      if (term) {
+        q = q.or(
+          `name.ilike.%${term}%,email.ilike.%${term}%,message.ilike.%${term}%,phone.ilike.%${term}%`,
+        );
+      }
+      if (filterUnread) q = q.eq('is_read', false);
       return (apply ? withDeletedFilter(q, showDeleted ? 'deleted' : 'active') : q)
         .range(offset, offset + PAGE_SIZE - 1);
     });
+    if (seq !== fetchSeq.current) return; // superseded by a newer fetch
 
     if (error) {
       toast({ title: 'Error', description: 'Failed to fetch submissions', variant: 'destructive' });
@@ -66,7 +86,6 @@ const Contacts = () => {
       nextOffset.current = offset + page.length;
       setHasMore(page.length === PAGE_SIZE);
     }
-    fetching.current = false;
     setIsLoading(false);
     setIsLoadingMore(false);
   };
@@ -76,14 +95,18 @@ const Contacts = () => {
     if (error) {
       toast({ title: 'Error', description: 'Failed to update', variant: 'destructive' });
     } else {
-      setSubmissions((cur) => cur.map((r) => (r.id === id ? { ...r, is_read: true } : r)));
+      setSubmissions((cur) =>
+        filterUnread
+          ? cur.filter((r) => r.id !== id)
+          : cur.map((r) => (r.id === id ? { ...r, is_read: true } : r)),
+      );
     }
   };
 
   const restoreSubmission = async (id: string) => {
     const { ok } = await restoreRow(supabase as unknown as SoftDeleteClient, 'contact_submissions', id);
     toast(ok ? { title: 'Message restored' } : { title: 'Restore failed', variant: 'destructive' });
-    if (ok) fetchSubmissions();
+    if (ok) void fetchSubmissions();
   };
 
   const deleteSubmission = async () => {
@@ -114,15 +137,8 @@ const Contacts = () => {
     }
   };
 
-  const q = searchQuery.toLowerCase();
-  const filteredSubmissions = submissions.filter((sub) => {
-    const matchesSearch =
-      sub.name.toLowerCase().includes(q) ||
-      sub.email.toLowerCase().includes(q) ||
-      sub.message.toLowerCase().includes(q);
-    const matchesFilter = !filterUnread || !sub.is_read;
-    return matchesSearch && matchesFilter;
-  });
+  // Already filtered server-side (search + unread + deleted view).
+  const filteredSubmissions = submissions;
 
   return (
     <div className="min-w-0 space-y-6">
@@ -226,7 +242,7 @@ const Contacts = () => {
 
       {!isLoading && hasMore && (
         <div className="flex justify-center">
-          <Button variant="outline" className="h-10" disabled={isLoadingMore} onClick={() => fetchSubmissions(true)}>
+          <Button variant="outline" className="h-10" disabled={isLoadingMore} onClick={() => void fetchSubmissions(true)}>
             {isLoadingMore ? 'Loading…' : 'Load more'}
           </Button>
         </div>

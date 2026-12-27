@@ -46,6 +46,7 @@ import { buildInvoiceHtml, formatDhakaDateTime } from "@/lib/adminRemaining";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { exportOrdersToCSV, exportOrdersToPDF, exportOrdersToJSON } from "@/lib/exportOrders";
 import { escapeIlikeTerm } from "@/lib/adminValidation";
+import { parseOrderItems } from "@/lib/adminData";
 import { nextOrderStatus, type OrderStatus } from "@/lib/orderWorkflow";
 import { shortOrderId, formatPrice } from "@/lib/checkout";
 import { ToastAction } from "@/components/ui/toast";
@@ -62,6 +63,7 @@ interface OrderItem {
   name: string;
   price: number;
   quantity: number;
+  image_url?: string | null;
 }
 
 interface Order {
@@ -162,9 +164,11 @@ const Orders = () => {
     if (error) {
       toast({ title: "Error", description: "Failed to fetch orders", variant: "destructive" });
     } else {
+      // product_details is untrusted JSON shape-wise: parse defensively
+      // so a malformed/legacy row can never crash the list or details.
       const typedOrders = (data || []).map((order) => ({
         ...order,
-        product_details: order.product_details as unknown as OrderItem[],
+        product_details: parseOrderItems(order.product_details),
       })) as Order[];
       setOrders(typedOrders);
       setTotalCount(count || 0);
@@ -222,10 +226,18 @@ const Orders = () => {
       toast({ title: "Export failed", description: "Could not load orders for export", variant: "destructive" });
       return;
     }
-    const rows = data as unknown as Parameters<typeof exportOrdersToCSV>[0];
-    if (kind === "csv") exportOrdersToCSV(rows);
-    else if (kind === "pdf") exportOrdersToPDF(rows);
-    else exportOrdersToJSON(rows);
+    const rows = data.map((order) => ({
+      ...order,
+      product_details: parseOrderItems(order.product_details),
+    })) as unknown as Parameters<typeof exportOrdersToCSV>[0];
+    try {
+      if (kind === "csv") exportOrdersToCSV(rows);
+      else if (kind === "pdf") await exportOrdersToPDF(rows);
+      else exportOrdersToJSON(rows);
+    } catch {
+      toast({ title: "Export failed", description: "Could not generate the export file. Check your connection and try again.", variant: "destructive" });
+      return;
+    }
     toast({
       title: "Exported",
       description:
@@ -257,8 +269,25 @@ const Orders = () => {
   };
 
   const updateOrderStatus = async (orderId: string, status: Order["order_status"], reason?: string) => {
+    const order = orders.find((o) => o.id === orderId) ?? selectedOrder;
+    // Payment gate (also enforced by a DB trigger): a bKash/Nagad order
+    // cannot move past pending until the exact amount is verified.
+    // COD / WhatsApp orders are exempt.
+    const gatedStatuses = ["approved", "preparing", "ready_for_pickup", "out_for_delivery", "delivered"];
+    if (
+      order &&
+      (order.payment_method === "bkash" || order.payment_method === "nagad") &&
+      !order.payment_verified &&
+      gatedStatuses.includes(status)
+    ) {
+      toast({
+        title: "Verify payment first",
+        description: `Match the exact amount ${formatPrice(order.total_amount)} in your ${order.payment_method} statement, mark payment verified, then move this order.`,
+        variant: "destructive",
+      });
+      return;
+    }
     setIsUpdating(true);
-    const order = orders.find((o) => o.id === orderId);
 
     const { error } = await supabase
       .from("orders")
@@ -269,7 +298,13 @@ const Orders = () => {
       .eq("id", orderId);
 
     if (error) {
-      toast({ title: "Error", description: "Failed to update order", variant: "destructive" });
+      toast({
+        title: "Error",
+        description: error.message?.includes("payment_not_verified")
+          ? "Payment is not verified yet — verify the exact bKash/Nagad amount first."
+          : "Failed to update order",
+        variant: "destructive",
+      });
     } else {
       toast({
         title: "Order status saved",
@@ -307,7 +342,9 @@ const Orders = () => {
     if (error) {
       toast({
         title: "Could not save verification",
-        description: "Run the checkout SQL (20261226170000_checkout_all.sql) first, then try again.",
+        description: error.message?.includes("payment_not_verified")
+          ? "This order has already moved past pending, so payment verification cannot be removed."
+          : "Run the checkout SQL (20261226170000_checkout_all.sql) first, then try again.",
         variant: "destructive",
       });
       return;

@@ -1,22 +1,12 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Helmet } from "react-helmet-async";
+import Seo from "@/components/Seo";
 import { ArrowRight, CalendarDays, Loader2, Newspaper } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import { supabase } from "@/integrations/supabase/client";
+import { usePublishedBlogPosts, type PublishedBlogPost } from "@/hooks/usePublicData";
 import { sanitizeImageUrl } from "@/lib/imageUrl";
 
-interface BlogPost {
-  id: string;
-  title: string;
-  slug: string;
-  excerpt: string | null;
-  content: string | null;
-  featured_image: string | null;
-  published_at: string | null;
-  created_at: string;
-}
+type BlogPost = PublishedBlogPost;
 
 const formatDate = (iso: string | null) =>
   iso
@@ -68,34 +58,13 @@ const BlogGrid = ({ posts }: { posts: BlogPost[] }) => (
 );
 
 const Blog = () => {
-  const [posts, setPosts] = useState<BlogPost[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      const { data, error: err } = await supabase
-        .from("blog_posts")
-        .select("id,title,slug,excerpt,content,featured_image,published_at,created_at")
-        .eq("is_published", true)
-        .order("published_at", { ascending: false, nullsFirst: false })
-        .order("created_at", { ascending: false });
-      if (err) setError(true);
-      else setPosts((data as BlogPost[]) || []);
-      setLoading(false);
-    })();
-  }, []);
+  // Same shared query as the homepage teasers — one source of posts.
+  const { data, isLoading: loading, isError: error } = usePublishedBlogPosts();
+  const posts = data ?? [];
 
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>Blog — Belly Full Restaurant, Kishoreganj</title>
-        <meta name="description" content="Stories, dishes and updates from Belly Full Restaurant in Kishoreganj." />
-        <link rel="canonical" href="https://bellyfull.lovable.app/blog" />
-        <meta property="og:title" content="Blog — Belly Full Restaurant" />
-        <meta property="og:description" content="Stories, dishes and updates from Belly Full Restaurant in Kishoreganj." />
-        <meta property="og:url" content="https://bellyfull.lovable.app/blog" />
-      </Helmet>
+      <Seo title="Blog — Belly Full Restaurant, Kishoreganj" description="Stories, dishes and updates from Belly Full Restaurant in Kishoreganj." path="/blog" ogTitle="Blog — Belly Full Restaurant" />
       <Header />
       <main className="pt-28 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-20">
         <div className="container">

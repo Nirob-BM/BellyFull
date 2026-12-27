@@ -459,12 +459,12 @@ const MenuManager = () => {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="font-semibold text-foreground truncate">{item.name}</h3>
-                        <span className="font-bold text-secondary whitespace-nowrap">৳{item.price}</span>
+                        <span className="font-bold text-gold-text whitespace-nowrap">৳{item.price}</span>
                       </div>
                       <p className="text-sm text-muted-foreground line-clamp-2 mt-1">{item.description}</p>
                       <div className="flex items-center gap-2 mt-2">
                         <span className="text-xs bg-muted px-2 py-0.5 rounded">{item.category}</span>
-                        {item.is_popular && <Star className="h-4 w-4 text-secondary fill-secondary" />}
+                        {item.is_popular && <Star className="h-4 w-4 text-gold-text fill-gold-text" />}
                         {item.is_spicy && <Flame className="h-4 w-4 text-destructive" />}
                         {item.is_veg && <Leaf className="h-4 w-4 text-success" />}
                       </div>

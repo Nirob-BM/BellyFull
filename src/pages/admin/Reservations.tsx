@@ -13,6 +13,7 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { ToastAction } from '@/components/ui/toast';
 import { runActiveQuery, softDeleteRow, restoreRow, withDeletedFilter, SOFT_DELETE_SQL_HINT, type SoftDeleteClient } from '@/lib/softDelete';
 import { dhakaDayKey, formatDhakaDate, formatTime12, type ReservationTab } from '@/lib/adminRemaining';
+import { escapeIlikeTerm } from '@/lib/adminValidation';
 
 interface Reservation {
   id: string;
@@ -35,6 +36,7 @@ const Reservations = () => {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [cancelId, setCancelId] = useState<string | null>(null);
@@ -45,28 +47,47 @@ const Reservations = () => {
   const [tabCounts, setTabCounts] = useState<Record<ReservationTab, number | null>>({ today: null, upcoming: null, past: null });
   const busyIds = useRef(new Set<string>());
   const nextOffset = useRef(0);
-  const fetching = useRef(false);
+  // Sequence guard: only the newest fetch may write state (no dropped
+  // fetches, no slow earlier search overwriting a newer one).
+  const fetchSeq = useRef(0);
   const { toast } = useToast();
 
   useEffect(() => {
-    fetchReservations();
+    const timer = setTimeout(() => setDebouncedSearch(searchQuery), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    void fetchReservations();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showDeleted, tab, debouncedSearch, statusFilter]);
+
+  useEffect(() => {
     void fetchTabCounts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showDeleted, tab]);
 
   const fetchReservations = async (append = false) => {
-    if (fetching.current) return;
-    fetching.current = true;
+    const seq = ++fetchSeq.current;
     if (append) setIsLoadingMore(true);
+    else setIsLoading(true);
     const offset = append ? nextOffset.current : 0;
     // Newest dates first so upcoming bookings are always on the first page.
     const todayKey = dhakaDayKey(new Date());
+    // Search + status filter run on the server (within the selected
+    // Today/Upcoming/Past tab), covering every reservation — not just
+    // the 25 rows already loaded.
+    const term = escapeIlikeTerm(debouncedSearch);
     const { data, error } = await runActiveQuery((apply) => {
       let q = supabase.from('reservations').select('*');
       // Today/Upcoming/Past by Asia/Dhaka calendar day, filtered server-side.
       if (tab === 'today') q = q.eq('date', todayKey);
       else if (tab === 'upcoming') q = q.gt('date', todayKey);
       else q = q.lt('date', todayKey);
+      if (statusFilter !== 'all') q = q.eq('status', statusFilter);
+      if (term) {
+        q = q.or(`name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%`);
+      }
       q = q
         .order('date', { ascending: tab !== 'past' })
         .order('time', { ascending: tab !== 'past' })
@@ -74,6 +95,7 @@ const Reservations = () => {
       return (apply ? withDeletedFilter(q, showDeleted ? 'deleted' : 'active') : q)
         .range(offset, offset + PAGE_SIZE - 1);
     });
+    if (seq !== fetchSeq.current) return; // superseded by a newer fetch
 
     if (error) {
       toast({ title: 'Error', description: 'Failed to fetch reservations', variant: 'destructive' });
@@ -83,7 +105,6 @@ const Reservations = () => {
       nextOffset.current = offset + page.length;
       setHasMore(page.length === PAGE_SIZE);
     }
-    fetching.current = false;
     setIsLoading(false);
     setIsLoadingMore(false);
   };
@@ -136,7 +157,11 @@ const Reservations = () => {
         toast({ title: 'Error', description: 'Failed to update reservation', variant: 'destructive' });
         return;
       }
-      setReservations((cur) => cur.map((r) => (r.id === id ? { ...r, status } : r)));
+      setReservations((cur) =>
+        statusFilter !== 'all' && statusFilter !== status
+          ? cur.filter((r) => r.id !== id)
+          : cur.map((r) => (r.id === id ? { ...r, status } : r)),
+      );
       setCancelId((cur) => (cur === id ? null : cur));
       toast({ title: 'Success', description: `Reservation ${status}` });
 
@@ -159,7 +184,7 @@ const Reservations = () => {
   const restoreReservation = async (id: string) => {
     const { ok } = await restoreRow(supabase as unknown as SoftDeleteClient, 'reservations', id);
     toast(ok ? { title: 'Reservation restored' } : { title: 'Restore failed', variant: 'destructive' });
-    if (ok) fetchReservations();
+    if (ok) void fetchReservations();
   };
 
   const deleteReservation = async () => {
@@ -190,13 +215,8 @@ const Reservations = () => {
     }
   };
 
-  const q = searchQuery.toLowerCase();
-  const filteredReservations = reservations.filter((res) => {
-    const matchesSearch =
-      res.name.toLowerCase().includes(q) || res.email.toLowerCase().includes(q) || res.phone.includes(searchQuery);
-    const matchesStatus = statusFilter === 'all' || res.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  // Already filtered server-side (tab + search + status + deleted view).
+  const filteredReservations = reservations;
 
   const getStatusColor = (status: string) => {
     switch (status) {

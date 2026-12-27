@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 
-import { sanitizeCart, clampCartQuantity, MAX_CART_ITEMS, type CartItem } from '@/lib/cart';
+import { sanitizeCart, clampCartQuantity, removeCartItem, updateCartQuantity, MAX_CART_ITEMS, type CartItem } from '@/lib/cart';
 
 const STORAGE_KEY = 'bellyfull_cart_v1';
 
@@ -55,17 +55,11 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const removeItem = (id: string) => {
-    setItems(prev => prev.filter(i => i.id !== id));
+    setItems(prev => removeCartItem(prev, id));
   };
 
   const updateQuantity = (id: string, quantity: number) => {
-    if (quantity <= 0) {
-      removeItem(id);
-      return;
-    }
-    setItems(prev => prev.map(i =>
-      i.id === id ? { ...i, quantity: clampCartQuantity(quantity) } : i
-    ));
+    setItems(prev => updateCartQuantity(prev, id, quantity));
   };
 
   const clearCart = () => setItems([]);

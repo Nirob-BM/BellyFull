@@ -1,9 +1,8 @@
-import { forwardRef, useEffect, useRef, useState } from "react";
-import { fetchPopularMenuItems } from "@/lib/menu";
+import { forwardRef, useEffect, useMemo, useRef } from "react";
+import { useActiveMenuItems } from "@/hooks/usePublicData";
 import { motion } from "framer-motion";
 import { Star, Flame, Leaf, ShoppingBag, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
 import { useCart } from "@/contexts/CartContext";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -25,23 +24,17 @@ interface PopularItem {
 }
 
 const PopularItems = forwardRef<HTMLElement>((_, forwardedRef) => {
-  const [items, setItems] = useState<PopularItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const paused = useRef(false);
   const resumeTimeout = useRef<ReturnType<typeof setTimeout>>();
   const { addItem } = useCart();
   const { toast } = useToast();
-
-  useEffect(() => {
-    const fetchPopular = async () => {
-      const { data, error } = await fetchPopularMenuItems(12);
-
-      if (!error && data) setItems(data);
-      setIsLoading(false);
-    };
-    fetchPopular();
-  }, []);
+  // Derived from the shared active-menu cache (no separate query).
+  const { data: menuItems, isLoading } = useActiveMenuItems<PopularItem>();
+  const items = useMemo(
+    () => (menuItems ?? []).filter((item) => item.is_popular).slice(0, 12),
+    [menuItems],
+  );
 
   // Continuous slow auto-scroll loop with seamless infinite wrap
   useEffect(() => {

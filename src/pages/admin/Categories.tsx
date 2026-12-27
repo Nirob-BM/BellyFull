@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { generateSlug } from '@/lib/slug';
+import { slugForCategory } from '@/lib/adminData';
 import { motion } from 'framer-motion';
 import { 
   Plus, Pencil, Trash2, Eye, EyeOff, GripVertical, Folder, Upload, X, Loader2,
@@ -173,6 +173,9 @@ const Categories = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Double-submit guard (create path previously had none): a second
+    // submit while saving would insert a duplicate category.
+    if (isSaving) return;
 
     if (!formData.name.trim()) {
       toast({
@@ -183,7 +186,13 @@ const Categories = () => {
       return;
     }
 
-    const slug = generateSlug(formData.name);
+    // Bangla-only names get a category-<suffix> fallback slug; the slug
+    // is made unique against other categories (keeping our own on edit).
+    const slug = slugForCategory(
+      formData.name,
+      categories.filter((c) => c.id !== editingCategory?.id).map((c) => c.slug),
+      Date.now().toString(36),
+    );
 
     // Determine the final icon_url (either preset or uploaded)
     const finalIconUrl = formData.icon_name 
@@ -300,6 +309,8 @@ const Categories = () => {
         setIsSaving(false);
       }
     } else {
+      setIsSaving(true);
+      try {
       const maxOrder = categories.length > 0 
         ? Math.max(...categories.map(c => c.sort_order)) + 1 
         : 0;
@@ -331,6 +342,9 @@ const Categories = () => {
         setIsDialogOpen(false);
         resetForm();
         fetchCategories();
+      }
+      } finally {
+        setIsSaving(false);
       }
     }
   };

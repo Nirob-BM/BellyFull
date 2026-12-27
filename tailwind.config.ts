@@ -81,6 +81,7 @@ export default {
           ring: "hsl(var(--sidebar-ring))",
         },
         "gold-text": "hsl(var(--gold-text))",
+        "gold-text-strong": "hsl(var(--gold-text-strong))",
         brand: {
           gold: "hsl(var(--brand-gold))",
           "gold-text": "hsl(var(--gold-text))",

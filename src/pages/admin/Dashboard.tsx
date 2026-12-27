@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import MenuThumb from "@/components/admin/MenuThumb";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,18 +10,13 @@ import {
   ArrowRight, Banknote, BarChart3, ShoppingCart, UtensilsCrossed, RefreshCw,
 } from "lucide-react";
 import { formatPctChange } from "@/lib/dashboardStats";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  CartesianGrid,
-} from "recharts";
+// Charts (recharts) load lazily as their own chunk; see DashboardCharts.tsx.
+const SalesChart = lazy(() =>
+  import("./DashboardCharts").then((m) => ({ default: m.SalesChart })),
+);
+const StatusChart = lazy(() =>
+  import("./DashboardCharts").then((m) => ({ default: m.StatusChart })),
+);
 
 type Sale = {
   id: string;
@@ -87,11 +82,6 @@ const dayKey = (value: Date | string) =>
     day: "2-digit",
   }).format(new Date(value));
 const money = (n: number) => `৳${n.toLocaleString("en-BD", { maximumFractionDigits: 2 })}`;
-const tooltipStyle = {
-  backgroundColor: "hsl(var(--card))",
-  borderColor: "hsl(var(--border))",
-  color: "hsl(var(--foreground))",
-};
 
 const Dashboard = () => {
   const [data, setData] = useState<Stats | null>(null);
@@ -141,7 +131,7 @@ const Dashboard = () => {
               runActiveQuery((apply) => {
                 const q = supabase.from("reservations").select("name,time,guests,status")
                   .eq("date", todayKey).order("time", { ascending: true });
-                return apply ? withDeletedFilter(q, "active") : q;
+                return (apply ? withDeletedFilter(q, "active") : q).limit(200);
               }),
               runActiveQuery((apply) => {
                 const q = supabase.from("reservations").select("id", { count: "exact", head: true })
@@ -166,7 +156,10 @@ const Dashboard = () => {
             const since = `${calDay(60)}T00:00:00+06:00`;
             const past: { created_at: string; total_amount: number; order_status: string }[] = [];
             let pastOk = true;
-            for (let start = 0; ; start += 1000) {
+            // Bounded: at most 5,000 rows for the 60-day comparison. Beyond
+            // that, prevRevenue stays null ("—") instead of downloading
+            // every order or showing a wrong partial sum.
+            for (let start = 0; start < 5000; start += 1000) {
               const r = await runActiveQuery((apply) => {
                 const q = supabase.from("orders")
                   .select("created_at,total_amount,order_status")
@@ -176,6 +169,7 @@ const Dashboard = () => {
               if (r.error) { pastOk = false; break; }
               past.push(...r.data);
               if (r.data.length < 1000) break;
+              if (start + 1000 >= 5000) pastOk = false;
             }
             if (pastOk) {
               const sumBetween = (fromOffset: number, toOffset: number) =>
@@ -186,7 +180,7 @@ const Dashboard = () => {
                 }).reduce((sum, o) => sum + Number(o.total_amount), 0);
               fallback.prevRevenue = [sumBetween(1, 1), sumBetween(13, 7), sumBetween(59, 30)];
             }
-            for (let start = 0; ; start += 1000) {
+            for (let start = 0; start < 2000; start += 1000) {
               const r = await supabase.from("menu_items")
                 .select("name,category,price,image_url").order("id").range(start, start + 999);
               if (r.error) break;
@@ -245,7 +239,12 @@ const Dashboard = () => {
         // Supabase's default 1,000-row truncation, so totals stay correct.
         const orders: Sale[] = [];
         const bookings: Booking[] = [];
+        // Bounded fallback (RPC missing): cap the download at 10,000
+        // orders / 5,000 reservations. Past the cap, show the error state
+        // instead of silently wrong totals; the fix is running the
+        // dashboard-stats SQL so aggregates come from the server.
         for (let start = 0; ; start += 1000) {
+          if (start >= 10000) throw new Error("dashboard_fallback_cap");
           const result = await runActiveQuery((apply) => {
             const q = supabase
               .from("orders")
@@ -258,6 +257,7 @@ const Dashboard = () => {
           if (result.data.length < 1000) break;
         }
         for (let start = 0; ; start += 1000) {
+          if (start >= 5000) throw new Error("dashboard_fallback_cap");
           const result = await runActiveQuery((apply) => {
             const q = supabase
               .from("reservations")
@@ -283,7 +283,7 @@ const Dashboard = () => {
         ]);
         for (const result of results) if (result.error) throw result.error;
         const categoryCounts = new Map<string, number>();
-        for (let start = 0; ; start += 1000) {
+        for (let start = 0; start < 2000; start += 1000) {
           const result = await supabase
             .from("menu_items")
             .select("id,category")
@@ -594,15 +594,9 @@ const Dashboard = () => {
           <CardContent>
             {hasDaily ? (
               <div className="h-48 sm:h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={daily} margin={{ left: 0, right: 8 }}>
-                    <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" />
-                    <XAxis dataKey="day" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
-                    <YAxis width={48} tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} />
-                    <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => money(Number(v))} />
-                    <Bar dataKey="sales" name="Sales" fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<div className="h-full animate-pulse rounded bg-muted" aria-hidden />}>
+                  <SalesChart daily={daily} />
+                </Suspense>
               </div>
             ) : (
               <div className="flex h-48 sm:h-64 flex-col items-center justify-center gap-2 text-center">
@@ -622,16 +616,14 @@ const Dashboard = () => {
             {statusTotal > 0 ? (
               <>
                 <div className="relative h-44 sm:h-52">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={statusData} dataKey="value" innerRadius="55%" outerRadius="85%" label={false}>
-                        {statusData.map((s, i) => (
-                          <Cell key={s.name} fill={statusColors[statuses[i]] || colors[i % colors.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip contentStyle={tooltipStyle} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <Suspense fallback={<div className="h-full animate-pulse rounded-full bg-muted" aria-hidden />}>
+                    <StatusChart
+                      statusData={statusData}
+                      cellColors={statusData.map(
+                        (_, i) => statusColors[statuses[i]] || colors[i % colors.length],
+                      )}
+                    />
+                  </Suspense>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                     <span className="text-2xl font-bold">{statusTotal}</span>
                     <span className="text-xs text-muted-foreground">Total Orders</span>

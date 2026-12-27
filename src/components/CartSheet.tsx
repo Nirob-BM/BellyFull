@@ -71,20 +71,23 @@ const CartSheet = () => {
                         <h4 className="font-medium truncate">{item.name}</h4>
                         <p className="text-sm text-muted-foreground">{formatPrice(item.price)} each</p>
                         <div className="flex items-center gap-1 mt-1">
-                          <Button variant="outline" size="icon" className="h-9 w-9"
+                          <Button type="button" variant="outline" size="icon" className="h-11 w-11"
                             onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                            aria-label={`Decrease quantity of ${item.name}`}>
+                            disabled={item.quantity <= 1}
+                            aria-label={item.quantity <= 1
+                              ? `Quantity of ${item.name} is 1 — use remove to take it out`
+                              : `Decrease quantity of ${item.name}`}>
                             <Minus className="w-3 h-3" />
                           </Button>
-                          <span className="w-8 text-center font-medium"
+                          <span className="w-8 text-center font-medium" role="status"
                             aria-label={`Quantity ${item.quantity}`}>{item.quantity}</span>
-                          <Button variant="outline" size="icon" className="h-9 w-9"
+                          <Button type="button" variant="outline" size="icon" className="h-11 w-11"
                             onClick={() => updateQuantity(item.id, Math.min(20, item.quantity + 1))}
                             disabled={item.quantity >= 20}
                             aria-label={`Increase quantity of ${item.name}`}>
                             <Plus className="w-3 h-3" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-9 w-9 text-destructive"
+                          <Button type="button" variant="ghost" size="icon" className="h-11 w-11 text-destructive"
                             onClick={() => removeItem(item.id)}
                             aria-label={`Remove ${item.name} from cart`}>
                             <X className="w-4 h-4" />

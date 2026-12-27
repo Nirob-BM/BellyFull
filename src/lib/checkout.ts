@@ -85,15 +85,21 @@ export function validateCheckoutFields(
   opts: { deliveryType: "pickup" | "delivery"; paymentMethod: string | null; requirePaymentFields?: boolean },
 ): CheckoutErrors {
   const errors: CheckoutErrors = {};
-  if (v.fullName.trim().length < 2) errors.fullName = "Enter your full name (at least 2 characters).";
-  else if (v.fullName.trim().length > 100) errors.fullName = "Name is too long.";
+  const name = v.fullName.trim();
+  if (name.length < 2 || !/[\p{L}]/u.test(name))
+    errors.fullName = "Enter your full name (at least 2 characters).";
+  else if (name.length > 100) errors.fullName = "Name is too long.";
   if (!isValidBdPhone(v.phone))
     errors.phone = "Enter a valid Bangladeshi mobile number, e.g. 01712345678.";
   if (v.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.trim()))
     errors.email = "Enter a valid email address, or leave it empty.";
   if (opts.deliveryType === "delivery") {
-    if (!v.deliveryAddress.trim()) errors.deliveryAddress = "Enter your delivery address.";
-    else if (v.deliveryAddress.trim().length > 500) errors.deliveryAddress = "Address is too long.";
+    const address = v.deliveryAddress.trim();
+    if (!address) errors.deliveryAddress = "Enter your delivery address.";
+    else if (address.length < 10)
+      errors.deliveryAddress =
+        "Enter a fuller delivery address (house/road/area), at least 10 characters.";
+    else if (address.length > 500) errors.deliveryAddress = "Address is too long.";
     if (!v.deliveryArea.trim()) errors.deliveryArea = "Choose your delivery area.";
   }
   if (v.orderNote.trim().length > 500) errors.orderNote = "Order note is too long (max 500 characters).";

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { motion } from "framer-motion";
 import { 
   Flame, Leaf, Star, ShoppingBag, Eye, ArrowLeft, Search, ArrowUpDown,
@@ -18,7 +18,8 @@ import { ExpandingSearch } from "@/components/ui/expanding-search";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
-import { supabase } from "@/integrations/supabase/client";
+import { useActiveMenuItems, useVisibleCategories } from "@/hooks/usePublicData";
+import { resolveCategoryParam, filterItemsByCategory } from "@/lib/menu";
 import { useCart } from "@/contexts/CartContext";
 import { useOpeningStatus } from "@/hooks/useOpeningStatus";
 import Header from "@/components/Header";
@@ -26,7 +27,7 @@ import ComingSoonBanner from "@/components/ComingSoonBanner";
 import Footer from "@/components/Footer";
 import BlurImage from "@/components/ui/blur-image";
 import { resolveImageUrl, sanitizeImageUrl } from "@/lib/imageUrl";
-import { Helmet } from "react-helmet-async";
+import Seo from "@/components/Seo";
 
 
 // Import local dish images as fallbacks
@@ -116,16 +117,12 @@ const MenuPage = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const categoryFromUrl = searchParams.get('category');
-  
-  const [activeCategory, setActiveCategory] = useState(categoryFromUrl || "All");
+
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"default" | "price_low" | "price_high" | "newest">("default");
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [lightboxItem, setLightboxItem] = useState<MenuItem | null>(null);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<MenuItem | null>(null);
@@ -141,97 +138,60 @@ const MenuPage = () => {
     ? `${nextOpeningLabel}. You can still browse the menu.`
     : "Ordering reopens with our next service.";
 
-  // Section refs for scroll-spy + smooth scroll navigation
-  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+  // Shared cache with the homepage sections; one realtime channel
+  // invalidates both keys when admin edits menu/categories.
+  const { data: categoryRows, isLoading: categoriesLoading } =
+    useVisibleCategories<Category>();
+  const { data: menuRows, isLoading: itemsLoading } =
+    useActiveMenuItems<MenuItem>();
+  const categories = useMemo(() => categoryRows ?? [], [categoryRows]);
+  const menuItems = useMemo(
+    () => applyDishConsistencyList(menuRows ?? []),
+    [menuRows],
+  );
+  const isLoading = categoriesLoading || itemsLoading;
+
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const isProgrammaticScroll = useRef(false);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
 
-  const scrollToCategory = useCallback((category: string) => {
-    if (category === "All") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
-    }
-    const el = sectionRefs.current[category];
-    if (el) {
-      const y = el.getBoundingClientRect().top + window.scrollY - 150;
-      window.scrollTo({ top: y, behavior: "smooth" });
-    }
-  }, []);
+  // Category deep-link filter: ?category= (exact name, any casing, or
+  // slug) filters the grid to that category. Unknown values resolve to
+  // null once loaded and show an explicit empty state below.
+  const knownCategoryNames = useMemo(() => {
+    const names = categories.map((c) => c.name);
+    if (menuItems.some((i) => !names.includes(i.category))) names.push("Other");
+    return names;
+  }, [categories, menuItems]);
+  const resolvedCategory = categoryFromUrl
+    ? resolveCategoryParam(categoryFromUrl, knownCategoryNames)
+    : "All";
+  const activeCategory = resolvedCategory ?? categoryFromUrl ?? "All";
+  const categoryNotFound = !isLoading && !!categoryFromUrl && !resolvedCategory;
 
-  // Sync URL param with state
-  useEffect(() => {
-    if (categoryFromUrl && categoryFromUrl !== activeCategory) {
-      setActiveCategory(categoryFromUrl);
-    }
-  }, [categoryFromUrl]);
-
-  // Update URL + smooth scroll when a tab is tapped
   const handleCategoryChange = (category: string) => {
-    isProgrammaticScroll.current = true;
-    setActiveCategory(category);
-    if (category === "All") {
-      searchParams.delete('category');
-    } else {
-      searchParams.set('category', category);
-    }
-    setSearchParams(searchParams, { preventScrollReset: true });
-    scrollToCategory(category);
-    // Re-enable scroll-spy shortly after the smooth scroll settles
-    window.setTimeout(() => { isProgrammaticScroll.current = false; }, 900);
+    const next = new URLSearchParams(searchParams);
+    if (category === "All") next.delete('category');
+    else next.set('category', category);
+    setSearchParams(next, { preventScrollReset: true });
   };
 
+  // Deep link: bring the filtered results into view once data loads.
+  const deepLinkScrolledFor = useRef<string | null>(null);
   useEffect(() => {
-    fetchData();
+    if (isLoading || !categoryFromUrl) return;
+    if (deepLinkScrolledFor.current === categoryFromUrl) return;
+    deepLinkScrolledFor.current = categoryFromUrl;
+    const t = window.setTimeout(() => {
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [isLoading, categoryFromUrl]);
 
-    // Live updates: refetch when admin edits menu items or categories
-    const channel = supabase
-      .channel('menu-live-updates')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => fetchData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => fetchData())
-      .subscribe();
-
-    // Also refetch when the app/tab becomes visible again
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') fetchData();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', onVisible);
-
-    return () => {
-      supabase.removeChannel(channel);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', onVisible);
-    };
-  }, []);
-
-  const fetchData = async () => {
-    // Fetch categories and menu items in parallel
-    const [categoriesResult, menuResult] = await Promise.all([
-      supabase
-        .from('categories')
-        .select('*')
-        .eq('is_visible', true)
-        .order('sort_order', { ascending: true }),
-      supabase
-        .from('menu_items')
-        .select('*')
-        .eq('is_active', true)
-        .order('sort_order', { ascending: true })
-    ]);
-
-    if (categoriesResult.error) {
-      console.error('Error fetching categories:', categoriesResult.error);
-    } else {
-      setCategories(categoriesResult.data || []);
-    }
-
-    if (menuResult.error) {
-      console.error('Error fetching menu items:', menuResult.error);
-    } else {
-      setMenuItems(applyDishConsistencyList(menuResult.data || []));
-    }
-    setIsLoading(false);
-  };
+  // Keep the active tab scrolled into view inside the tab bar
+  useEffect(() => {
+    const tab = tabRefs.current[activeCategory];
+    tab?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [activeCategory]);
 
   // All allergens present across the menu, for exclusion filters
   const allAllergens = useMemo(() => {
@@ -242,7 +202,9 @@ const MenuPage = () => {
 
   // Filter and sort items
   const filteredAndSortedItems = useMemo(() => {
-    let result = [...menuItems];
+    let result = categoryNotFound
+      ? []
+      : filterItemsByCategory([...menuItems], resolvedCategory, categories.map((c) => c.name));
 
     // Search filter
     if (searchQuery.trim()) {
@@ -292,7 +254,7 @@ const MenuPage = () => {
     }
     
     return result;
-  }, [menuItems, searchQuery, sortBy, dietFilters, excludedAllergens]);
+  }, [menuItems, searchQuery, sortBy, dietFilters, excludedAllergens, resolvedCategory, categoryNotFound, categories]);
 
   // Group the filtered items into their visible categories (in sort order)
   const groupedItems = useMemo(() => {
@@ -313,38 +275,16 @@ const MenuPage = () => {
     return groups;
   }, [filteredAndSortedItems, categories]);
 
-  // Scroll-spy: highlight the tab for the section currently in view
-  useEffect(() => {
-    if (isLoading || groupedItems.length === 0) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (isProgrammaticScroll.current) return;
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const cat = entry.target.getAttribute("data-category");
-            if (cat) setActiveCategory(cat);
-          }
-        }
-      },
-      { rootMargin: "-160px 0px -55% 0px", threshold: 0 }
-    );
-    Object.values(sectionRefs.current).forEach((el) => el && observer.observe(el));
-    return () => observer.disconnect();
-  }, [isLoading, groupedItems]);
-
-  // Keep the active tab scrolled into view inside the tab bar
-  useEffect(() => {
-    const tab = tabRefs.current[activeCategory];
-    tab?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-  }, [activeCategory]);
-
-  // Deep link: scroll to the category from the URL once data has loaded
-  useEffect(() => {
-    if (!isLoading && categoryFromUrl && categoryFromUrl !== "All") {
-      const t = window.setTimeout(() => scrollToCategory(categoryFromUrl), 150);
-      return () => window.clearTimeout(t);
+  // Tabs always list every category so a filtered view can switch
+  // straight to another category (groupedItems only has the filtered one).
+  const tabCategories = useMemo<Category[]>(() => {
+    const known = new Set(categories.map((c) => c.name));
+    const tabs = [...categories];
+    if (menuItems.some((i) => !known.has(i.category))) {
+      tabs.push({ id: "other", name: "Other", icon_url: null, is_visible: true, sort_order: 999 });
     }
-  }, [isLoading, categoryFromUrl, scrollToCategory]);
+    return tabs;
+  }, [categories, menuItems]);
 
   const handleItemClick = (item: MenuItem) => {
     setSelectedItem(item);
@@ -398,11 +338,13 @@ const MenuPage = () => {
   };
 
   const hasActiveFilters =
-    dietFilters.veg || dietFilters.mildOnly || dietFilters.popular || excludedAllergens.length > 0;
+    dietFilters.veg || dietFilters.mildOnly || dietFilters.popular ||
+    excludedAllergens.length > 0 || activeCategory !== "All";
 
   const clearFilters = () => {
     setDietFilters({ veg: false, mildOnly: false, popular: false });
     setExcludedAllergens([]);
+    handleCategoryChange("All");
   };
 
 
@@ -577,15 +519,15 @@ const MenuPage = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>Menu — Belly Full Restaurant, Kishoreganj</title>
-        <meta name="description" content="Browse Belly Full's full multicuisine menu — Bengali, Indian and international dishes with prices, photos and online ordering." />
-        <link rel="canonical" href="https://bellyfull.lovable.app/menu" />
-        <meta property="og:title" content="Menu — Belly Full Restaurant" />
-        <meta property="og:description" content="Browse our full menu of Bengali, Indian and international dishes." />
-        <meta property="og:url" content="https://bellyfull.lovable.app/menu" />
+      <Seo
+        title="Menu — Belly Full Restaurant, Kishoreganj"
+        description="Browse Belly Full's full multicuisine menu — Bengali, Indian and international dishes with prices, photos and online ordering."
+        path="/menu"
+        ogTitle="Menu — Belly Full Restaurant"
+        ogDescription="Browse our full menu of Bengali, Indian and international dishes."
+      >
         <script type="application/ld+json">{JSON.stringify(menuSchema)}</script>
-      </Helmet>
+      </Seo>
       <Header />
       <ComingSoonBanner />
       
@@ -776,12 +718,13 @@ const MenuPage = () => {
             </div>
           </motion.div>
 
-          {/* Category Tabs — sticky, smooth-scroll to sections, scroll-spy highlight */}
+          {/* Category Tabs — sticky filter, synced with ?category= */}
           <motion.div
+            ref={resultsRef}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.6 }}
-            className="sticky top-14 sm:top-[3.75rem] z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 py-2 sm:py-2.5 mb-6 sm:mb-8 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-b border-border/50"
+            className="sticky top-14 scroll-mt-24 sm:top-[3.75rem] z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 py-2 sm:py-2.5 mb-6 sm:mb-8 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-b border-border/50"
           >
             <div
               className="mx-auto flex max-w-3xl gap-2 overflow-x-auto scrollbar-none sm:justify-center sm:gap-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -802,7 +745,7 @@ const MenuPage = () => {
                 {activeCategory === "All" && <GlidePill layoutId="menu-category-pill" />}
                 <span className="relative z-10">All</span>
               </button>
-              {groupedItems.map(({ category }) => (
+              {tabCategories.map((category) => (
                 <button
                   key={category.id}
                   ref={(el) => { tabRefs.current[category.name] = el; }}
@@ -855,15 +798,28 @@ const MenuPage = () => {
 
           {/* Empty State */}
           {!isLoading && filteredAndSortedItems.length === 0 && (
-            <div className="text-center py-12">
+            <div className="text-center py-12" role="status">
               <p className="text-muted-foreground">
-                {searchQuery ? `No items found for "${searchQuery}"` : "No menu items available at the moment."}
+                {categoryNotFound
+                  ? `We couldn't find a "${categoryFromUrl}" category.`
+                  : searchQuery
+                    ? `No items found for "${searchQuery}"${activeCategory !== "All" ? ` in ${activeCategory}` : ""}`
+                    : activeCategory !== "All"
+                      ? `No dishes in ${activeCategory} match your filters right now.`
+                      : "No menu items available at the moment."}
               </p>
-              {searchQuery && (
-                <Button variant="link" onClick={() => setSearchQuery("")} className="mt-2">
-                  Clear search
-                </Button>
-              )}
+              <div className="mt-2 flex flex-wrap justify-center gap-2">
+                {searchQuery && (
+                  <Button variant="link" onClick={() => setSearchQuery("")}>
+                    Clear search
+                  </Button>
+                )}
+                {activeCategory !== "All" && (
+                  <Button variant="link" onClick={() => handleCategoryChange("All")}>
+                    View all categories
+                  </Button>
+                )}
+              </div>
             </div>
           )}
 
@@ -887,14 +843,13 @@ const MenuPage = () => {
             </>
           )}
 
-          {/* Grouped menu sections with scroll-spy anchors */}
+          {/* Grouped menu sections (single section when filtered) */}
           {!isLoading && !searchQuery && groupedItems.length > 0 && (
             <div className="space-y-14">
               {groupedItems.map(({ category, items }) => (
                 <section
                   key={category.id}
                   data-category={category.name}
-                  ref={(el) => { sectionRefs.current[category.name] = el; }}
                   aria-labelledby={`menu-section-${category.id}`}
                   className="scroll-mt-36 sm:scroll-mt-40"
                 >
