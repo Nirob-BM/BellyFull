@@ -46,7 +46,7 @@ type Stats = {
   statusCounts: Record<string, number>;
   best: { name: string; quantity: number; category?: string; price?: number; image_url?: string | null }[];
   todayReservations: number;
-  nextReservation: { name: string; time: string; guests: number } | null;
+  nextReservation: { name: string; date: string; time: string; guests: number } | null;
   pendingReservations: number;
   recentOrders: RecentOrder[];
   prevRevenue: (number | null)[];
@@ -129,8 +129,12 @@ const Dashboard = () => {
                 return (apply ? withDeletedFilter(q, "active") : q).limit(5);
               }),
               runActiveQuery((apply) => {
-                const q = supabase.from("reservations").select("name,time,guests,status")
-                  .eq("date", todayKey).order("time", { ascending: true });
+                // From today onwards (not just today) so the "next"
+                // reservation can be tomorrow's; past times today are
+                // filtered out below against Dhaka now.
+                const q = supabase.from("reservations").select("name,date,time,guests,status")
+                  .gte("date", todayKey).order("date", { ascending: true })
+                  .order("time", { ascending: true });
                 return (apply ? withDeletedFilter(q, "active") : q).limit(200);
               }),
               runActiveQuery((apply) => {
@@ -145,9 +149,15 @@ const Dashboard = () => {
             if (!recent.error) fallback.recentOrders = (recent.data || []) as RecentOrder[];
             if (!todayRes.error && todayRes.data) {
               const active = todayRes.data.filter((r) => r.status !== "cancelled");
-              fallback.todayReservations = active.length;
-              const next = active[0];
-              if (next) fallback.nextReservation = { name: next.name, time: next.time, guests: next.guests };
+              fallback.todayReservations = active.filter((r) => r.date === todayKey).length;
+              const dhakaNow = new Intl.DateTimeFormat("en-GB", {
+                timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hour12: false,
+              }).format(new Date());
+              const next = active.find((r) =>
+                r.date > todayKey || String(r.time).slice(0, 5) >= dhakaNow);
+              if (next) fallback.nextReservation = {
+                name: next.name, date: next.date, time: next.time, guests: next.guests,
+              };
             }
             if (!pendingRes.error) fallback.pendingReservations = pendingRes.count || 0;
             if (!menuTotal.error) fallback.menuTotal = menuTotal.count || 0;
@@ -442,10 +452,10 @@ const Dashboard = () => {
       count: data.todayReservations,
       label: data.todayReservations === 1 ? "Reservation Today" : "Reservations Today",
       hint: data.nextReservation
-        ? `${data.nextReservation.name} · ${data.nextReservation.guests} guests · ${String(data.nextReservation.time).slice(0, 5)}`
+        ? `Next: ${data.nextReservation.name} · ${data.nextReservation.guests} guests · ${data.nextReservation.date} ${String(data.nextReservation.time).slice(0, 5)} (Dhaka)`
         : data.pendingReservations > 0
           ? `${data.pendingReservations} pending confirmation`
-          : "No reservations today",
+          : "No upcoming reservations",
       cta: "View Reservations", to: "/69/reservations", primary: false,
     },
     {
