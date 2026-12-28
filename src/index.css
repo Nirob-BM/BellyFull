@@ -325,3 +325,20 @@
 }
 
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+
+/* Reduced motion: honour the OS setting for CSS animation/transition and
+   smooth scrolling. Framer Motion is covered by MotionConfig
+   reducedMotion="user" in App.tsx; the popular-dishes auto-scroll checks
+   the media query itself. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

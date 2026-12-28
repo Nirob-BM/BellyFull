@@ -91,12 +91,12 @@ const Events = () => {
       event_time: formData.event_time || null,
       image_url: formData.image_url || null,
     };
-    const { error } = editingEvent
-      ? await supabase.from('events').update(eventData).eq('id', editingEvent.id)
-      : await supabase.from('events').insert([eventData]);
+    const { data: saved, error } = editingEvent
+      ? await supabase.from('events').update(eventData).eq('id', editingEvent.id).select('id')
+      : await supabase.from('events').insert([eventData]).select('id');
     setIsSaving(false);
-    if (error) {
-      toast({ title: 'Save failed', description: error.message || 'Could not save the event.', variant: 'destructive' });
+    if (error || !saved || saved.length === 0) {
+      toast({ title: 'Save failed', description: error?.message || 'Event not found (already deleted?) — nothing was changed.', variant: 'destructive' });
       return;
     }
     toast({ title: 'Success', description: 'Event saved' });
@@ -107,10 +107,11 @@ const Events = () => {
   const deleteEvent = async () => {
     if (!deleteId) return;
     setIsDeleting(true);
-    const { error } = await supabase.from('events').delete().eq('id', deleteId);
+    const { data: deleted, error } = await supabase.from('events').delete().eq('id', deleteId).select('id');
     setIsDeleting(false);
-    if (error) {
-      toast({ title: 'Delete failed', description: error.message || 'Could not delete the event.', variant: 'destructive' });
+    if (error || !deleted || deleted.length === 0) {
+      toast({ title: 'Delete failed', description: error?.message || 'Event already gone — list refreshed.', variant: 'destructive' });
+      if (!error) { setDeleteId(null); fetchEvents(); }
       return;
     }
     setEvents((cur) => cur.filter((ev) => ev.id !== deleteId));

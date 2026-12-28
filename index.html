@@ -24,13 +24,13 @@
     <link
       rel="preload"
       as="style"
-      href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap"
       onload="this.onload=null;this.rel='stylesheet'"
     />
     <noscript>
       <link
         rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap"
       />
     </noscript>
 
@@ -55,9 +55,10 @@
     <meta name="twitter:card" data-rh="true" content="summary_large_image" />
     <meta name="twitter:image" data-rh="true" content="https://bellyfull.lovable.app/og-image.jpg">
     
-    <!-- openingHoursSpecification is injected at runtime from the same
-         opening_hours data as the footer (src/pages/Index.tsx), so
-         structured data and footer hours can never disagree. -->
+    <!-- Contact details, socials and openingHoursSpecification are
+         injected at runtime from admin site_settings + opening_hours
+         (src/pages/Index.tsx) so structured data can never drift from
+         the footer. The static shell below carries only stable fields. -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -70,16 +71,6 @@
           "https://bellyfull.lovable.app/og-image.jpg"
         ],
         "logo": "https://bellyfull.lovable.app/icon-512-maskable.png",
-        "telephone": "+8801863339695",
-        "email": "bellyfull2022@gmail.com",
-        "address": {
-          "@type": "PostalAddress",
-          "streetAddress": "53, Opposite of Tomaltola Primary School, Rothkhola",
-          "addressLocality": "Kishoreganj",
-          "addressRegion": "Dhaka Division",
-          "postalCode": "2300",
-          "addressCountry": "BD"
-        },
         "servesCuisine": ["Bengali", "Indian", "International", "Fast Food"],
         "priceRange": "৳৳",
         "currenciesAccepted": "BDT",
@@ -101,11 +92,7 @@
             "@type": "FoodEstablishmentReservation",
             "name": "Reserve a table"
           }
-        },
-        "sameAs": [
-          "https://www.facebook.com/profile.php?id=100084966930606",
-          "https://www.instagram.com/bellyfull_2022/"
-        ]
+        }
       }
     </script>
   

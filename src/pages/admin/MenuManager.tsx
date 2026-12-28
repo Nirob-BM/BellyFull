@@ -14,6 +14,7 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import MenuThumb from '@/components/admin/MenuThumb';
 import { sanitizeImageUrl } from '@/lib/imageUrl';
 import { duplicateMenuItemPayload } from '@/lib/adminRemaining';
+import { validateImageUpload } from './uploadGuard';
 
 interface MenuItem {
   id: string;
@@ -91,21 +92,21 @@ const MenuManager = () => {
     try {
       const uploadedUrls: string[] = [];
 
-      for (const file of Array.from(files)) {
-        // Validate file type
-        if (!file.type.startsWith('image/')) {
-          toast({ title: 'Invalid file', description: `${file.name} is not an image`, variant: 'destructive' });
+      // Gallery cap is enforced here too, not just by disabling the
+      // button: selecting 10 files at once must not add 10 images.
+      const room = isMultiple ? Math.max(0, 4 - formData.images.length) : 1;
+      const selected = Array.from(files).slice(0, room);
+      if (selected.length < files.length) {
+        toast({ title: 'Gallery limit', description: `Only ${room} more image(s) fit (max 4). Extra files were skipped.`, variant: 'destructive' });
+      }
+      for (const file of selected) {
+        // Magic-byte check; SVG rejected (script-carrying XML).
+        const check = await validateImageUpload(file, 5 * 1024 * 1024);
+        if ('error' in check) {
+          toast({ title: 'Invalid file', description: check.error, variant: 'destructive' });
           continue;
         }
-
-        // Validate file size (max 5MB)
-        if (file.size > 5 * 1024 * 1024) {
-          toast({ title: 'File too large', description: `${file.name} must be less than 5MB`, variant: 'destructive' });
-          continue;
-        }
-
-        const fileExt = file.name.split('.').pop();
-        const fileName = `menu-${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+        const fileName = `menu-${Date.now()}-${Math.random().toString(36).substring(7)}.${check.ext}`;
         const filePath = `menu-items/${fileName}`;
 
         // Upload to Supabase storage
@@ -127,13 +128,13 @@ const MenuManager = () => {
         // Functional update: keeps anything typed while the upload was running.
         setFormData((prev) =>
           isMultiple
-            ? { ...prev, images: [...prev.images, ...uploadedUrls], image_url: prev.image_url || uploadedUrls[0] }
+            ? { ...prev, images: [...prev.images, ...uploadedUrls].slice(0, 4), image_url: prev.image_url || uploadedUrls[0] }
             : { ...prev, image_url: uploadedUrls[0] },
         );
         toast({ title: 'Uploaded', description: `${uploadedUrls.length} image(s) uploaded successfully` });
       }
-    } catch (error: any) {
-      toast({ title: 'Upload failed', description: error.message, variant: 'destructive' });
+    } catch (error) {
+      toast({ title: 'Upload failed', description: error instanceof Error ? error.message : 'Upload failed', variant: 'destructive' });
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -254,8 +255,8 @@ const MenuManager = () => {
       description: formData.description.trim() || null,
       price,
       category: formData.category,
-      image_url: formData.image_url || null,
-      images: formData.images.length > 0 ? formData.images : null,
+      image_url: sanitizeImageUrl(formData.image_url.trim()) || null,
+      images: formData.images.length > 0 ? formData.images.slice(0, 4) : null,
       is_popular: formData.is_popular,
       is_spicy: formData.is_spicy,
       is_veg: formData.is_veg,
@@ -263,17 +264,18 @@ const MenuManager = () => {
       ingredients: toList(formData.ingredients),
       allergens: toList(formData.allergens),
       spice_level: Math.min(3, Math.max(0, parseInt(formData.spice_level || '0', 10) || 0)),
-      prep_time_minutes: formData.prep_time_minutes ? parseInt(formData.prep_time_minutes, 10) : null,
+      prep_time_minutes: formData.prep_time_minutes ? Math.max(0, parseInt(formData.prep_time_minutes, 10) || 0) : null,
     };
 
     if (editingItem) {
-      const { error } = await supabase
+      const { data: updated, error } = await supabase
         .from('menu_items')
         .update(itemData)
-        .eq('id', editingItem.id);
+        .eq('id', editingItem.id)
+        .select('id');
 
-      if (error) {
-        toast({ title: 'Error', description: 'Failed to update menu item', variant: 'destructive' });
+      if (error || !updated || updated.length === 0) {
+        toast({ title: 'Error', description: error ? 'Failed to update menu item' : 'Item not found (already deleted?) — nothing was changed.', variant: 'destructive' });
       } else {
         toast({ title: 'Success', description: 'Menu item updated successfully' });
         fetchMenuItems();
@@ -282,7 +284,7 @@ const MenuManager = () => {
     } else {
       const { error } = await supabase
         .from('menu_items')
-        .insert([{ ...itemData, sort_order: menuItems.length + 1 }]);
+        .insert([{ ...itemData, sort_order: Math.max(0, ...menuItems.map((m) => m.sort_order || 0)) + 1 }]);
 
       if (error) {
         toast({ title: 'Error', description: 'Failed to add menu item', variant: 'destructive' });
@@ -321,11 +323,12 @@ const MenuManager = () => {
   const handleDelete = async () => {
     if (!deleteId) return;
     setIsDeleting(true);
-    const { error } = await supabase.from('menu_items').delete().eq('id', deleteId);
+    const { data: deleted, error } = await supabase.from('menu_items').delete().eq('id', deleteId).select('id');
     setIsDeleting(false);
 
-    if (error) {
-      toast({ title: 'Error', description: 'Failed to delete menu item', variant: 'destructive' });
+    if (error || !deleted || deleted.length === 0) {
+      toast({ title: 'Error', description: error ? 'Failed to delete menu item' : 'Item already gone — list refreshed.', variant: 'destructive' });
+      if (!error) { setDeleteId(null); fetchMenuItems(); }
     } else {
       setDeleteId(null);
       toast({ title: 'Success', description: 'Menu item deleted successfully' });
@@ -693,7 +696,7 @@ const MenuManager = () => {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                   onChange={(e) => handleImageUpload(e, false)}
                   className="hidden"
                   id="image-upload"
@@ -701,7 +704,7 @@ const MenuManager = () => {
                 <input
                   ref={multiFileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                   multiple
                   onChange={(e) => handleImageUpload(e, true)}
                   className="hidden"

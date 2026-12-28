@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
 
 type Order = {
   id: string;
@@ -44,6 +45,7 @@ const Customers = () => {
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<CustomerSort>("spent");
   const [truncated, setTruncated] = useState(false);
+  const [confirmExport, setConfirmExport] = useState(false);
   useEffect(() => {
     let alive = true;
     const load = async () => {
@@ -143,6 +145,18 @@ const Customers = () => {
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const contactLinks = (c: Customer) => {
+    const local = phoneKey(c.phone);
+    if (!/^01\d{9}$/.test(local)) return null;
+    return (
+      <span className="flex flex-wrap gap-2">
+        <a className="inline-flex min-h-11 items-center rounded-md border px-3 text-sm hover:bg-muted"
+          href={`tel:+88${local}`}>Call</a>
+        <a className="inline-flex min-h-11 items-center rounded-md border px-3 text-sm hover:bg-muted"
+          href={`https://wa.me/88${local}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      </span>
+    );
+  };
   if (error)
     return (
       <Card role="alert">
@@ -165,7 +179,7 @@ const Customers = () => {
           <Button variant="outline" disabled={loading} onClick={() => setRetry((n) => n + 1)}>
             Refresh
           </Button>
-          <Button disabled={loading || !filtered.length} onClick={exportCSV}>
+          <Button disabled={loading || !filtered.length} onClick={() => setConfirmExport(true)}>
             Export CSV
           </Button>
         </div>
@@ -228,9 +242,12 @@ const Customers = () => {
                     {c.orders.length} orders · {money(c.spent)}
                   </p>
                   <p className="text-sm text-muted-foreground">Last order: {date(c.last)}</p>
-                  <Button variant="outline" onClick={() => setSelected(c)}>
-                    Past orders
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" className="min-h-11" onClick={() => setSelected(c)}>
+                      Past orders
+                    </Button>
+                    {contactLinks(c)}
+                  </div>
                 </CardContent>
               </Card>
             ))}
@@ -250,7 +267,7 @@ const Customers = () => {
                 {paged.map((c) => (
                   <tr key={c.key} className="border-b">
                     <td className="p-3">{c.name}</td>
-                    <td className="p-3">{c.phone || "—"}</td>
+                    <td className="p-3">{c.phone || "—"}<span className="mt-1 block">{contactLinks(c)}</span></td>
                     <td className="p-3 break-all">{c.email || "—"}</td>
                     <td className="p-3">{c.orders.length}</td>
                     <td className="p-3">{money(c.spent)}</td>
@@ -267,6 +284,15 @@ const Customers = () => {
           </div>
         </>
       )}
+      <ConfirmDialog
+        open={confirmExport}
+        onOpenChange={setConfirmExport}
+        title="Export customers as CSV?"
+        description={`This downloads ${filtered.length} customer(s) including names, phone numbers and emails${truncated ? " (newest 5,000 orders only)" : ""}. Keep the file private.`}
+        confirmLabel="Export"
+        destructive={false}
+        onConfirm={() => { setConfirmExport(false); exportCSV(); }}
+      />
       <Dialog
         open={!!selected}
         onOpenChange={(open) => {

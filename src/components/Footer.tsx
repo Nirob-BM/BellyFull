@@ -5,6 +5,7 @@ import logo from "@/assets/logo.jpg";
 import { useSiteSettings, useOpeningHours } from "@/hooks/useSiteSettings";
 import AppDownloadModal from "./AppDownloadModal";
 import { GOOGLE_REVIEW_URL } from "./GoogleReviewCTA";
+import { googleMapsLink, mailtoHref, safeHttpUrl, telHref } from "@/lib/publicFrontend";
 
 const Footer = () => {
   const [appModalOpen, setAppModalOpen] = useState(false);
@@ -25,6 +26,11 @@ const Footer = () => {
   }, []);
 
   const displayHours = groupedHours;
+  const facebookUrl = safeHttpUrl(settings.general.facebookUrl);
+  const instagramUrl = safeHttpUrl(settings.general.instagramUrl);
+  const phoneHref = telHref(settings.general.phone);
+  const emailHref = mailtoHref(settings.general.email);
+  const mapsHref = googleMapsLink(settings.general.googleMapsUrl, settings.general.address);
 
   return (
     <footer className="bg-primary text-primary-foreground">
@@ -46,9 +52,9 @@ const Footer = () => {
             </p>
             {/* Social Links */}
             <div className="flex gap-4">
-              {settings.general.facebookUrl && (
+              {facebookUrl && (
                 <a
-                  href={settings.general.facebookUrl}
+                  href={facebookUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${settings.general.restaurantName} on Facebook`}
@@ -57,9 +63,9 @@ const Footer = () => {
                   <Facebook className="h-5 w-5" aria-hidden="true" />
                 </a>
               )}
-              {settings.general.instagramUrl && (
+              {instagramUrl && (
                 <a
-                  href={settings.general.instagramUrl}
+                  href={instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${settings.general.restaurantName} on Instagram`}
@@ -148,7 +154,7 @@ const Footer = () => {
             <ul className="space-y-4">
               <li>
                 <a
-                  href={settings.general.googleMapsUrl.replace('/embed', '')}
+                  href={mapsHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex min-h-11 items-start gap-3 py-1 text-primary-foreground/80 hover:text-secondary transition-colors"
@@ -161,7 +167,7 @@ const Footer = () => {
               </li>
               <li>
                 <a
-                  href={`tel:+88${settings.general.phone.replace(/[^0-9]/g, '')}`}
+                  href={phoneHref ?? undefined}
                   className="flex min-h-11 items-center gap-3 py-1 text-primary-foreground/80 hover:text-secondary transition-colors break-all"
                 >
                   <Phone className="h-5 w-5" />
@@ -170,7 +176,7 @@ const Footer = () => {
               </li>
               <li>
                 <a
-                  href={`mailto:${settings.general.email}`}
+                  href={emailHref ?? undefined}
                   className="flex min-h-11 items-center gap-3 py-1 text-primary-foreground/80 hover:text-secondary transition-colors break-all"
                 >
                   <Mail className="h-5 w-5" />

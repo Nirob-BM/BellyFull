@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  isMissingDeletedAt, excludeDeleted, runActiveQuery,
-  softDeleteRow, restoreRow, type SoftDeleteClient,
+  isMissingDeletedAt, isMissingRpc, excludeDeleted, runActiveQuery,
+  softDeleteRow, restoreRow, type SoftDeleteClient, type SoftDeleteMutation,
 } from "../src/lib/softDelete.ts";
 
 test("missing deleted_at detection", () => {
@@ -10,6 +10,19 @@ test("missing deleted_at detection", () => {
   assert.equal(isMissingDeletedAt({ code: "PGRST204", message: "Could not find the 'deleted_at' column in the schema cache" }), true);
   assert.equal(isMissingDeletedAt({ code: "42501", message: "permission denied" }), false);
   assert.equal(isMissingDeletedAt(null), false);
+  // Code alone is not enough: another missing column must not downgrade
+  // a soft delete into a permanent hard delete.
+  assert.equal(isMissingDeletedAt({ code: "42703", message: "column orders.deleted_by does not exist" }), false);
+  assert.equal(isMissingDeletedAt({ code: "PGRST204", message: "Could not find the 'foo' column in the schema cache" }), false);
+});
+
+test("missing RPC detection is narrow", () => {
+  assert.equal(isMissingRpc({ code: "PGRST202", message: "Could not find the function public.admin_set_deleted_at in the schema cache" }), true);
+  assert.equal(isMissingRpc({ code: "42883", message: "function public.admin_set_deleted_at(text, uuid, boolean) does not exist" }), true);
+  // Other functions and permission failures are real errors, not fallback.
+  assert.equal(isMissingRpc({ code: "42883", message: "function public.other_fn() does not exist" }), false);
+  assert.equal(isMissingRpc({ code: "42501", message: "permission denied for function admin_set_deleted_at" }), false);
+  assert.equal(isMissingRpc(null), false);
 });
 
 test("excludeDeleted drops stamped rows only", () => {
@@ -37,12 +50,27 @@ test("runActiveQuery does not retry on other errors", async () => {
   assert.equal(r.softDeleteReady, true);
 });
 
-function fakeClient(updateError: unknown) {
+function fakeClient(updateError: unknown, rows: unknown[] = [{ id: "row" }]) {
   const log: string[] = [];
+  const chain = (label: string, error: unknown): SoftDeleteMutation => {
+    const self: SoftDeleteMutation = {
+      eq: (_c, id) => { log.push(`${label} eq ${id}`); return self; },
+      is: (col) => { log.push(`${label} is ${col} null`); return self; },
+      not: (col) => { log.push(`${label} not ${col} is null`); return self; },
+      select: async () => ({ data: error ? null : rows, error: error as never }),
+    };
+    return self;
+  };
   const client: SoftDeleteClient = {
     from: (table) => ({
-      update: (values) => ({ eq: async (_c, id) => { log.push(`update ${table} ${id} ${JSON.stringify(values)}`); return { error: updateError as never }; } }),
-      delete: () => ({ eq: async (_c, id) => { log.push(`delete ${table} ${id}`); return { error: null }; } }),
+      update: (values) => {
+        log.push(`update ${table} ${JSON.stringify(values)}`);
+        return chain("update", updateError);
+      },
+      delete: () => {
+        log.push(`delete ${table}`);
+        return chain("delete", null);
+      },
     }),
   };
   return { client, log };
@@ -53,21 +81,35 @@ test("softDeleteRow stamps deleted_at when column exists", async () => {
   const out = await softDeleteRow(client, "orders", "abc", new Date("2026-12-26T00:00:00Z"));
   assert.deepEqual(out, { ok: true, mode: "soft" });
   assert.match(log[0], /deleted_at.*2026-12-26/);
-  assert.equal(log.length, 1);
+  assert.ok(log.includes("update is deleted_at null")); // state guard
+  assert.ok(!log.some((l) => l.startsWith("delete")));
 });
 
 test("softDeleteRow falls back to hard delete only when column missing", async () => {
   const { client, log } = fakeClient({ code: "42703", message: "column deleted_at does not exist" });
   const out = await softDeleteRow(client, "reviews", "x1");
   assert.deepEqual(out, { ok: true, mode: "hard" });
-  assert.deepEqual(log.map((l) => l.split(" ")[0]), ["update", "delete"]);
+  assert.ok(log.some((l) => l.startsWith("delete")));
 });
 
 test("softDeleteRow does not hard-delete on permission error", async () => {
   const { client, log } = fakeClient({ code: "42501", message: "permission denied" });
   const out = await softDeleteRow(client, "orders", "abc");
   assert.equal(out.ok, false);
-  assert.equal(log.length, 1);
+  assert.ok(!log.some((l) => l.startsWith("delete")));
+});
+
+test("softDeleteRow 0-row update is failure, not fake success", async () => {
+  const { client } = fakeClient(null, []);
+  const out = await softDeleteRow(client, "orders", "gone");
+  assert.equal(out.ok, false);
+});
+
+test("restoreRow 0-row update is failure, not fake success", async () => {
+  const { client, log } = fakeClient(null, []);
+  const out = await restoreRow(client, "orders", "active");
+  assert.equal(out.ok, false);
+  assert.ok(log.includes("update not deleted_at is null")); // state guard
 });
 
 test("softDeleteRow prefers admin RPC when available", async () => {
@@ -85,7 +127,7 @@ test("softDeleteRow falls back to direct update when RPC missing (pre-SQL)", asy
   client.rpc = async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function public.admin_set_deleted_at in the schema cache" } });
   const out = await softDeleteRow(client, "orders", "abc");
   assert.deepEqual(out, { ok: true, mode: "soft" });
-  assert.equal(log.length, 1);
+  assert.ok(log.some((l) => l.startsWith("update")));
 });
 
 test("softDeleteRow surfaces RPC error instead of hiding it", async () => {

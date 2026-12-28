@@ -3,12 +3,15 @@ import React, { createContext, useContext, useEffect, useState, ReactNode } from
 import { sanitizeCart, clampCartQuantity, removeCartItem, updateCartQuantity, MAX_CART_ITEMS, type CartItem } from '@/lib/cart';
 
 const STORAGE_KEY = 'bellyfull_cart_v1';
+/** Saved carts expire instead of living in localStorage forever. */
+const CART_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type { CartItem };
 
 interface CartContextType {
   items: CartItem[];
-  addItem: (item: Omit<CartItem, 'quantity'>, quantity?: number) => void;
+  /** False when the cart is full and the item was not added. */
+  addItem: (item: Omit<CartItem, 'quantity'>, quantity?: number) => boolean;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
   clearCart: () => void;
@@ -26,6 +29,16 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
+      // Current shape: { savedAt, items }. Legacy bare arrays are
+      // migrated on the next write (effect below) with a fresh stamp.
+      if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') {
+        const savedAt = Number((parsed as { savedAt?: unknown }).savedAt);
+        if (!Number.isFinite(savedAt) || Date.now() - savedAt > CART_MAX_AGE_MS) {
+          window.localStorage.removeItem(STORAGE_KEY);
+          return [];
+        }
+        return sanitizeCart((parsed as { items?: unknown }).items);
+      }
       return sanitizeCart(parsed);
     } catch {
       return [];
@@ -34,17 +47,19 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ savedAt: Date.now(), items }));
     } catch {
       /* storage unavailable (private mode) - cart stays in memory */
     }
   }, [items]);
 
-  const addItem = (item: Omit<CartItem, 'quantity'>, quantity = 1) => {
+  const addItem = (item: Omit<CartItem, 'quantity'>, quantity = 1): boolean => {
     const qty = clampCartQuantity(quantity);
+    const existing = items.find(i => i.id === item.id);
+    if (!existing && items.length >= MAX_CART_ITEMS) return false;
     setItems(prev => {
-      const existing = prev.find(i => i.id === item.id);
-      if (existing) {
+      const found = prev.find(i => i.id === item.id);
+      if (found) {
         return prev.map(i =>
           i.id === item.id ? { ...i, ...item, quantity: clampCartQuantity(i.quantity + qty) } : i
         );
@@ -52,6 +67,7 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
       if (prev.length >= MAX_CART_ITEMS) return prev;
       return [...prev, { ...item, quantity: qty }];
     });
+    return true;
   };
 
   const removeItem = (id: string) => {

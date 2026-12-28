@@ -1,36 +1,8 @@
-User-agent: Googlebot
-Allow: /
-Disallow: /69
-Disallow: /auth
-Disallow: /checkout
-Disallow: /track-order
-
-User-agent: Bingbot
-Allow: /
-Disallow: /69
-Disallow: /auth
-Disallow: /checkout
-Disallow: /track-order
-
-User-agent: Twitterbot
-Allow: /
-Disallow: /69
-Disallow: /auth
-Disallow: /checkout
-Disallow: /track-order
-
-User-agent: facebookexternalhit
-Allow: /
-Disallow: /69
-Disallow: /auth
-Disallow: /checkout
-Disallow: /track-order
-
+# Private/utility routes (/69, /auth, /checkout, /track-order) carry a
+# noindex meta tag. They are intentionally NOT disallowed here: a
+# Disallow would stop crawlers from ever seeing that noindex, and the
+# bare URL could still be indexed without content.
 User-agent: *
 Allow: /
-Disallow: /69
-Disallow: /auth
-Disallow: /checkout
-Disallow: /track-order
 
 Sitemap: https://bellyfull.lovable.app/sitemap.xml

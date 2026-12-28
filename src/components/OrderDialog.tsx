@@ -2,7 +2,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import BlurImage from "@/components/ui/blur-image";
 import { Minus, Plus, ShoppingBag } from "lucide-react";
-import { resolveImageUrl } from "@/lib/imageUrl";
+import { firstUsableImageUrl } from "@/lib/imageUrl";
+import { supabaseImageSrcSet } from "@/lib/publicFrontend";
 import { MAX_ITEM_QUANTITY, clampCartQuantity } from "@/lib/cart";
 import { Link } from "react-router-dom";
 import ShareDishButton from "@/components/ShareDishButton";
@@ -15,6 +16,7 @@ export interface OrderDialogItem {
   price: number;
   category: string;
   image_url: string | null;
+  images?: string[] | null;
 }
 
 interface OrderDialogProps {
@@ -67,8 +69,11 @@ const OrderDialog = ({
         <>
           <div className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:mx-0 sm:px-0">
             <BlurImage
-              src={resolveImageUrl(item.image_url, fallbackImage)}
+              src={firstUsableImageUrl([item.image_url, ...(item.images ?? [])]) ?? fallbackImage}
+              srcSet={supabaseImageSrcSet(firstUsableImageUrl([item.image_url, ...(item.images ?? [])]), [320, 480, 720])}
+              sizes="(min-width: 640px) 448px, 100vw"
               fallbackSrc={fallbackImage}
+              labelFallback
               alt={item.name}
               wrapperClassName="block w-full h-40 rounded-xl sm:h-48"
               className="w-full h-40 object-cover rounded-xl sm:h-48"

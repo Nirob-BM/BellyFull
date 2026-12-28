@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Seo from "@/components/Seo";
 import { CalendarDays, Clock, Loader2 } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { supabase } from "@/integrations/supabase/client";
 import { sanitizeImageUrl } from "@/lib/imageUrl";
+import { supabaseImageSrcSet } from "@/lib/publicFrontend";
+import { ErrorRetry } from "@/components/PublicState";
 
 interface EventItem {
   id: string;
@@ -33,15 +35,17 @@ const EventsPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      const { data, error: err } = await supabase
-        .from("events")
-        .select("id,title,description,event_date,event_time,image_url")
-        .eq("is_active", true);
-      if (err) {
-        setError(true);
-      } else {
+  const loadEvents = useCallback(async () => {
+    setLoading(true);
+    setError(false);
+    const { data, error: err } = await supabase
+      .from("events")
+      .select("id,title,description,event_date,event_time,image_url")
+      .eq("is_active", true)
+      .limit(100);
+    if (err) {
+      setError(true);
+    } else {
         const today = todayDhaka();
         const sorted = [...((data as EventItem[]) || [])].sort((a, b) => {
           const aPast = !!a.event_date && a.event_date < today;
@@ -51,17 +55,48 @@ const EventsPage = () => {
           const db = b.event_date || "9999-12-31";
           return aPast ? db.localeCompare(da) : da.localeCompare(db);
         });
-        setEvents(sorted);
-      }
-      setLoading(false);
-    })();
+      setEvents(sorted);
+    }
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
 
   const today = todayDhaka();
 
   return (
     <div className="min-h-screen bg-background">
-      <Seo title="Events — Belly Full Restaurant, Kishoreganj" description="Upcoming events and special occasions at Belly Full Restaurant in Kishoreganj." path="/events" ogTitle="Events — Belly Full Restaurant" />
+      <Seo title="Events — Belly Full Restaurant, Kishoreganj" description="Upcoming events and special occasions at Belly Full Restaurant in Kishoreganj." path="/events" ogTitle="Events — Belly Full Restaurant">
+        {events.some((e) => e.event_date && e.event_date >= today) && (
+          <script type="application/ld+json">
+            {JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "ItemList",
+              itemListElement: events
+                .filter((e) => e.event_date && e.event_date >= today)
+                .map((e, i) => ({
+                  "@type": "ListItem",
+                  position: i + 1,
+                  item: {
+                    "@type": "Event",
+                    name: e.title,
+                    description: e.description ?? undefined,
+                    startDate: e.event_time ? `${e.event_date}T${e.event_time}` : e.event_date,
+                    eventStatus: "https://schema.org/EventScheduled",
+                    location: {
+                      "@type": "Restaurant",
+                      name: "Belly Full",
+                      address: "Rothkhola, Kishoreganj 2300, Bangladesh",
+                    },
+                    image: sanitizeImageUrl(e.image_url) ?? undefined,
+                  },
+                })),
+            })}
+          </script>
+        )}
+      </Seo>
       <Header />
       <main className="pt-28 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-20">
         <div className="container">
@@ -82,9 +117,11 @@ const EventsPage = () => {
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
           ) : error ? (
-            <p className="py-16 text-center text-muted-foreground" role="status">
-              We couldn't load our events right now. Please try again in a moment.
-            </p>
+            <ErrorRetry
+              message="We couldn't load our events right now. Please check your connection and try again."
+              onRetry={() => void loadEvents()}
+              isRetrying={loading}
+            />
           ) : (
             <>
               {(() => {
@@ -94,7 +131,7 @@ const EventsPage = () => {
                   const img = sanitizeImageUrl(event.image_url);
                   return (
                     <article key={event.id} className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-elegant ${isPast ? "opacity-75" : ""}`}>
-                      {img && <img src={img} alt={event.title} loading="lazy" decoding="async" className="h-44 w-full object-cover sm:h-52" />}
+                      {img && <img src={img} srcSet={supabaseImageSrcSet(img)} sizes="(min-width: 640px) 50vw, 100vw" alt={event.title} width={640} height={360} loading="lazy" decoding="async" className="aspect-[16/9] w-full object-cover" />}
                       <div className="flex flex-1 flex-col p-5 sm:p-6">
                         <div className="mb-2 flex flex-wrap items-center gap-2">
                           <h3 className="min-w-0 break-words font-display text-xl font-bold text-foreground">{event.title}</h3>

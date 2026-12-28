@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/use-toast';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { settingsValueReferencesUrl } from '@/lib/adminValidation';
 import { mediaTypeGroup, paginate, formatDhakaDate, type MediaTypeFilter } from '@/lib/adminRemaining';
+import { isSvgUpload, sniffMediaKind } from './uploadGuard';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
@@ -17,7 +18,6 @@ const ALLOWED_TYPES: Record<string, number> = {
   'image/webp': MAX_IMAGE_BYTES,
   'image/gif': MAX_IMAGE_BYTES,
   'image/avif': MAX_IMAGE_BYTES,
-  'image/svg+xml': MAX_IMAGE_BYTES,
   'video/mp4': MAX_VIDEO_BYTES,
   'video/webm': MAX_VIDEO_BYTES,
   'video/quicktime': MAX_VIDEO_BYTES,
@@ -26,14 +26,32 @@ const ALLOWED_TYPES: Record<string, number> = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': MAX_IMAGE_BYTES,
 };
 
-const validateUpload = (file: File): string | null => {
-  const limit = ALLOWED_TYPES[file.type];
-  if (!limit) return `${file.name}: file type not allowed (${file.type || 'unknown'})`;
-  if (file.size === 0) return `${file.name}: file is empty`;
-  if (file.size > limit) {
-    return `${file.name}: too large (max ${Math.round(limit / (1024 * 1024))} MB)`;
+// Extension is derived from sniffed bytes, never from the file name.
+const EXT_FOR: Record<string, string> = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+  'image/gif': 'gif', 'image/avif': 'avif', 'video/mp4': 'mp4',
+  'video/webm': 'webm', 'video/quicktime': 'mov',
+  'application/pdf': 'pdf', 'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+};
+const validateUpload = async (file: File): Promise<{ error: string } | { ext: string }> => {
+  if (isSvgUpload(file)) {
+    return { error: `${file.name}: SVG is not allowed (it can carry script)` };
   }
-  return null;
+  const limit = ALLOWED_TYPES[file.type];
+  if (!limit) return { error: `${file.name}: file type not allowed (${file.type || 'unknown'})` };
+  if (file.size === 0) return { error: `${file.name}: file is empty` };
+  if (file.size > limit) {
+    return { error: `${file.name}: too large (max ${Math.round(limit / (1024 * 1024))} MB)` };
+  }
+  // Bytes must match the claimed type (docx is a zip container).
+  const sniffed = await sniffMediaKind(file);
+  const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const ok = sniffed === file.type
+    || (file.type === docx && sniffed === 'application/zip')
+    || (file.type === 'video/quicktime' && sniffed === 'video/mp4');
+  if (!ok) return { error: `${file.name}: file content does not match its type` };
+  return { ext: EXT_FOR[file.type] || 'bin' };
 };
 
 interface MediaItem {
@@ -56,6 +74,7 @@ const Media = () => {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteUsages, setDeleteUsages] = useState<string[] | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [truncated, setTruncated] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
@@ -65,15 +84,20 @@ const Media = () => {
 
   const fetchMedia = async () => {
     setIsLoading(true);
+    // One extra row past the cap detects truncation instead of the
+    // library silently stopping at Supabase's default row limit.
+    const MEDIA_CAP = 1000;
     const { data, error } = await supabase
       .from('media_library')
       .select('*')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .range(0, MEDIA_CAP);
 
     if (error) {
       toast({ title: 'Error fetching media', description: error.message, variant: 'destructive' });
     } else {
-      setMedia(data || []);
+      setTruncated((data || []).length > MEDIA_CAP);
+      setMedia((data || []).slice(0, MEDIA_CAP));
     }
     setIsLoading(false);
   };
@@ -87,13 +111,12 @@ const Media = () => {
     const failures: string[] = [];
 
     for (const file of files) {
-      const validationError = validateUpload(file);
-      if (validationError) {
-        failures.push(validationError);
+      const check = await validateUpload(file);
+      if ('error' in check) {
+        failures.push(check.error);
         continue;
       }
-      const fileExt = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
-      const filePath = `uploads/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+      const filePath = `uploads/${Date.now()}-${Math.random().toString(36).substring(7)}.${check.ext}`;
 
       const { error: uploadError } = await supabase.storage
         .from('media')
@@ -174,10 +197,11 @@ const Media = () => {
     }
 
     // Remove the record first so the list never shows a file that no longer exists.
-    const { error } = await supabase.from('media_library').delete().eq('id', item.id);
-    if (error) {
+    const { data: deleted, error } = await supabase.from('media_library').delete().eq('id', item.id).select('id');
+    if (error || !deleted || deleted.length === 0) {
       setIsDeleting(false);
-      toast({ title: 'Error deleting', description: error.message, variant: 'destructive' });
+      toast({ title: 'Error deleting', description: error ? error.message : 'Record already gone — list refreshed; stored file left untouched.', variant: 'destructive' });
+      if (!error) { setDeleteId(null); void fetchMedia(); }
       return;
     }
     setMedia(cur => cur.filter(m => m.id !== item.id));
@@ -232,7 +256,7 @@ const Media = () => {
             ref={fileInputRef}
             type="file"
             multiple
-            accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/svg+xml,video/mp4,video/webm,video/quicktime,.pdf,.doc,.docx"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,.pdf,.doc,.docx"
             onChange={handleUpload}
             className="hidden"
           />
@@ -242,6 +266,12 @@ const Media = () => {
           </Button>
         </div>
       </div>
+
+      {truncated && (
+        <p role="alert" className="text-sm text-warning bg-warning/10 rounded-lg px-3 py-2">
+          Showing the newest 1,000 files only — older files are not in this list or search.
+        </p>
+      )}
 
       {/* Filters */}
       <Card>

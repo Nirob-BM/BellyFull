@@ -25,8 +25,9 @@ const Reviews = () => {
   };
   useEffect(() => { load(showDeleted); }, [showDeleted]); // eslint-disable-line react-hooks/exhaustive-deps
   const setApproved = async (id: string, value: boolean) => {
-    const { error } = await supabase.from("reviews").update({ is_approved: value }).eq("id", id);
-    if (error) toast({ title: "Update failed", variant: "destructive" }); else load();
+    const { data: updated, error } = await supabase.from("reviews").update({ is_approved: value }).eq("id", id).select("id");
+    if (error || !updated || updated.length === 0) toast({ title: "Update failed", description: error ? undefined : "Review not found — nothing was changed.", variant: "destructive" });
+    load();
   };
   const restore = async (id: string) => {
     const { ok, error } = await restoreRow(supabase as unknown as SoftDeleteClient, "reviews", id);

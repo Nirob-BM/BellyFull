@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { RESTAURANT_PHONE_DISPLAY, RESTAURANT_PHONE_TEL } from "@/lib/siteConfig";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Menu, X, Phone, CalendarDays } from "lucide-react";
@@ -26,6 +26,56 @@ const Header = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const reduceMotion = useReducedMotion();
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const wasMenuOpen = useRef(false);
+
+  const closeMobileMenu = (returnFocus = false) => {
+    setIsMobileMenuOpen(false);
+    if (returnFocus) menuButtonRef.current?.focus();
+  };
+
+  // Focus first mobile link on open; return focus to the toggle on close.
+  useEffect(() => {
+    if (isMobileMenuOpen) {
+      wasMenuOpen.current = true;
+      const t = window.setTimeout(() => {
+        mobileNavRef.current
+          ?.querySelector<HTMLElement>("a[href], button:not([disabled])")
+          ?.focus();
+      }, 60);
+      return () => window.clearTimeout(t);
+    }
+    if (wasMenuOpen.current) {
+      wasMenuOpen.current = false;
+      if (document.activeElement && mobileNavRef.current?.contains(document.activeElement)) {
+        menuButtonRef.current?.focus();
+      }
+    }
+  }, [isMobileMenuOpen]);
+
+  // Keep Tab inside the open mobile menu (+ its toggle button).
+  const trapMobileTab = (e: React.KeyboardEvent) => {
+    if (e.key !== "Tab" || !mobileNavRef.current) return;
+    const focusables = [
+      ...(menuButtonRef.current ? [menuButtonRef.current] : []),
+      ...Array.from(
+        mobileNavRef.current.querySelectorAll<HTMLElement>(
+          "a[href], button:not([disabled])",
+        ),
+      ),
+    ];
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 50);
@@ -72,7 +122,7 @@ const Header = () => {
   useEffect(() => {
     document.body.style.overflow = isMobileMenuOpen ? "hidden" : "";
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsMobileMenuOpen(false);
+      if (event.key === "Escape") closeMobileMenu(true);
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => {
@@ -245,6 +295,7 @@ const Header = () => {
 
         {/* Mobile Menu Button */}
         <Button
+          ref={menuButtonRef}
           type="button"
           variant="ghost"
           size="icon"
@@ -271,7 +322,7 @@ const Header = () => {
             id="mobile-navigation"
             className="lg:hidden bg-card/98 border-t border-border shadow-elegant-md overflow-hidden [text-shadow:none]"
           >
-            <nav aria-label="Mobile navigation" className="container py-3 flex flex-col gap-1 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain">
+            <nav ref={mobileNavRef} onKeyDown={trapMobileTab} aria-label="Mobile navigation" className="container py-3 flex flex-col gap-1 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain">
               <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Explore</p>
               <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
               {navLinks.map((link) => {

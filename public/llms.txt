@@ -4,11 +4,7 @@
 
 ## Pages
 
-- [Home](/): Restaurant overview, popular dishes, reservations, location, and FAQs.
-- [Menu](/menu): Full menu with categories, search, and sorting across all dishes.
-- [Blog](/blog): Stories, dishes and updates from Belly Full.
-- [Events](/events): Upcoming events and special occasions.
-
-## Optional
-
-- [Product details](/product/): Per-dish pages with photos, description, price, and customer reviews.
+- [Home](https://bellyfull.lovable.app/): Restaurant overview, popular dishes, reservations, location, and FAQs.
+- [Menu](https://bellyfull.lovable.app/menu): Full menu with categories, search, and sorting across all dishes. Each dish links to its own product page with photos, description, price, ingredients, allergens, and customer reviews.
+- [Blog](https://bellyfull.lovable.app/blog): Stories, dishes and updates from Belly Full.
+- [Events](https://bellyfull.lovable.app/events): Upcoming events and special occasions.

@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { ArrowRight, CalendarDays, Newspaper } from "lucide-react";
 import { usePublishedBlogPosts } from "@/hooks/usePublicData";
 import { sanitizeImageUrl } from "@/lib/imageUrl";
+import { supabaseImageSrcSet } from "@/lib/publicFrontend";
+import { ErrorRetry } from "@/components/PublicState";
 
 /**
  * Homepage blog teasers. Reads the exact same published-posts query as
@@ -10,8 +12,24 @@ import { sanitizeImageUrl } from "@/lib/imageUrl";
  * when no post is published yet.
  */
 const BlogTeasers = () => {
-  const { data: posts, isLoading, isError } = usePublishedBlogPosts();
-  if (isLoading || isError || !posts || posts.length === 0) return null;
+  const { data: posts, isLoading, isError, refetch, isRefetching } = usePublishedBlogPosts();
+  if (isLoading || !posts || posts.length === 0) {
+    if (!isError) return null;
+  }
+  if (isError) {
+    return (
+      <section className="py-8 bg-background">
+        <div className="container">
+          <ErrorRetry
+            message="We couldn't load our latest stories right now."
+            onRetry={() => void refetch()}
+            isRetrying={isRefetching}
+          />
+        </div>
+      </section>
+    );
+  }
+  if (!posts || posts.length === 0) return null;
 
   const teasers = posts.slice(0, 3);
 
@@ -45,13 +63,17 @@ const BlogTeasers = () => {
                 {img ? (
                   <img
                     src={img}
+                    srcSet={supabaseImageSrcSet(img)}
+                    sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
                     alt={post.title}
+                    width={640}
+                    height={360}
                     loading="lazy"
                     decoding="async"
-                    className="h-44 w-full object-cover sm:h-48"
+                    className="aspect-[16/9] w-full object-cover"
                   />
                 ) : (
-                  <div className="flex h-32 w-full items-center justify-center bg-muted sm:h-48" aria-hidden="true">
+                  <div className="flex aspect-[16/9] w-full items-center justify-center bg-muted" aria-hidden="true">
                     <Newspaper className="h-10 w-10 text-muted-foreground" />
                   </div>
                 )}

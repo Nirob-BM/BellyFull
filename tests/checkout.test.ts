@@ -145,3 +145,12 @@ test("WhatsApp pickup needs no address; short/junk delivery address is rejected"
   );
   assert.ok(junkName.fullName);
 });
+
+import { readFileSync } from "node:fs";
+test("honeypot + no payment screenshot", () => {
+  const checkout = readFileSync("src/pages/Checkout.tsx", "utf8");
+  assert.match(checkout, /company_website/);
+  assert.match(checkout, /_honeypot/);
+  const orders = readFileSync("src/pages/admin/Orders.tsx", "utf8");
+  assert.doesNotMatch(orders, /screenshot/i);
+});

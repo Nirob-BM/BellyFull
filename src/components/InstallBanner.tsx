@@ -124,7 +124,7 @@ const InstallBanner = () => {
     <div
       role="dialog"
       aria-label="Install Belly Full app"
-      className="fixed inset-x-0 bottom-0 z-[90] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-4 pointer-events-none animate-fade-up"
+      className="fixed inset-x-0 bottom-[5.5rem] z-[90] px-3 pb-[env(safe-area-inset-bottom)] sm:px-4 lg:bottom-0 lg:pb-4 pointer-events-none animate-fade-up motion-reduce:animate-none"
     >
       <div className="pointer-events-auto mx-auto max-w-xl rounded-2xl border border-secondary/30 bg-primary text-primary-foreground shadow-2xl backdrop-blur-md">
         <div className="flex items-center gap-3 p-3 sm:p-4">
@@ -142,7 +142,7 @@ const InstallBanner = () => {
               Install Belly Full
             </p>
             {iosHint && !installEvent ? (
-              <p className="text-xs sm:text-sm text-primary-foreground/70 leading-snug mt-0.5 flex items-center gap-1 flex-wrap">
+              <p className="text-xs sm:text-sm text-primary-foreground/85 leading-snug mt-0.5 flex items-center gap-1 flex-wrap">
                 Tap
                 <Share className="inline h-3.5 w-3.5 text-secondary" aria-label="Share" />
                 then
@@ -152,7 +152,7 @@ const InstallBanner = () => {
                 </span>
               </p>
             ) : (
-              <p className="text-xs sm:text-sm text-primary-foreground/70 leading-snug mt-0.5">
+              <p className="text-xs sm:text-sm text-primary-foreground/85 leading-snug mt-0.5">
                 Faster ordering, one tap from your home screen.
               </p>
             )}
@@ -164,7 +164,7 @@ const InstallBanner = () => {
                 size="sm"
                 onClick={handleInstall}
                 disabled={installing}
-                className="bg-secondary text-secondary-foreground hover:bg-secondary/90 font-semibold h-9 px-3 sm:px-4"
+                className="bg-secondary text-secondary-foreground hover:bg-secondary/90 font-semibold h-11 px-3 sm:px-4"
               >
                 <Download className="h-4 w-4 sm:mr-1.5" />
                 <span className="hidden sm:inline">
@@ -176,7 +176,7 @@ const InstallBanner = () => {
               type="button"
               aria-label="Dismiss install banner"
               onClick={dismiss}
-              className="w-9 h-9 rounded-md flex items-center justify-center text-primary-foreground/60 hover:text-primary-foreground hover:bg-primary-foreground/10 transition-colors"
+              className="flex h-11 w-11 items-center justify-center rounded-md text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
             >
               <X className="h-4 w-4" />
             </button>

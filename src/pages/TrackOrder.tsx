@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Phone, MessageCircle, Search, CheckCircle, XCircle } from "lucide-react";
+import { Phone, MessageCircle, Search, CheckCircle, XCircle, RefreshCw } from "lucide-react";
 import Header from "@/components/Header";
 import Seo from "@/components/Seo";
 import Footer from "@/components/Footer";
@@ -45,12 +45,21 @@ const TrackOrder = () => {
   const [error, setError] = useState<string | null>(null);
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [notActive, setNotActive] = useState(false);
+  const [fieldError, setFieldError] = useState<"orderId" | "phone" | null>(null);
+  const [lastChecked, setLastChecked] = useState<Date | null>(null);
+  const lookupRef = useRef<() => Promise<void>>(async () => {});
 
-  const lookup = async () => {
+  const lookup = useCallback(async (isRefresh = false) => {
     setError(null);
-    setOrder(null);
-    if (!orderId.trim()) { setError("Enter your Order ID from the confirmation page."); return; }
+    setFieldError(null);
+    if (!isRefresh) setOrder(null);
+    if (!orderId.trim()) {
+      setFieldError("orderId");
+      setError("Enter your Order ID from the confirmation page.");
+      return;
+    }
     if (!normalizeBdPhone(phone)) {
+      setFieldError("phone");
       setError("Enter the mobile number you ordered with (e.g. 01712345678).");
       return;
     }
@@ -75,7 +84,23 @@ const TrackOrder = () => {
       return;
     }
     setOrder(result as TrackedOrder);
-  };
+    setLastChecked(new Date());
+  }, [orderId, phone]);
+
+  useEffect(() => {
+    lookupRef.current = () => lookup(true);
+  }, [lookup]);
+
+  // Auto-refresh a live order every 30s while the tab is visible;
+  // terminal states (delivered/rejected) stop polling.
+  const orderStatus = order?.order_status;
+  useEffect(() => {
+    if (!orderStatus || orderStatus === "delivered" || orderStatus === "rejected") return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void lookupRef.current();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [orderStatus]);
 
   const stepIndex = order ? trackingStepIndex(order.order_status) : -1;
 
@@ -105,14 +130,16 @@ const TrackOrder = () => {
             <Input id="trackOrderId" value={orderId}
               onChange={(e) => setOrderId(e.target.value)}
               placeholder="e.g. A1B2C3D4" autoComplete="off"
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? "track-error" : undefined} />
+              aria-invalid={fieldError === "orderId" ? true : undefined}
+              aria-describedby={fieldError === "orderId" ? "track-error" : undefined} />
           </div>
           <div>
             <Label htmlFor="trackPhone">Mobile Number *</Label>
             <Input id="trackPhone" type="tel" value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="01XXXXXXXXX" autoComplete="tel" inputMode="tel" />
+              placeholder="01XXXXXXXXX" autoComplete="tel" inputMode="tel"
+              aria-invalid={fieldError === "phone" ? true : undefined}
+              aria-describedby={fieldError === "phone" ? "track-error" : undefined} />
           </div>
           {error && <p id="track-error" role="alert" className="text-sm text-destructive">{error}</p>}
           <Button type="submit" className="w-full" disabled={busy}>
@@ -172,8 +199,29 @@ const TrackOrder = () => {
                 </li>
               ))}
             </ul>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground" role="status">
+                {lastChecked
+                  ? `Last checked ${lastChecked.toLocaleTimeString("en-GB", { timeZone: "Asia/Dhaka" })}`
+                  : ""}
+                {order.order_status !== "delivered" && order.order_status !== "rejected"
+                  ? " · updates automatically"
+                  : ""}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                disabled={busy}
+                onClick={() => void lookup(true)}
+              >
+                <RefreshCw className={`mr-2 h-4 w-4 ${busy ? "animate-spin" : ""}`} aria-hidden="true" />
+                Refresh status
+              </Button>
+            </div>
             <p className="text-sm text-muted-foreground">
-              Ordered on {new Date(order.created_at).toLocaleString()} ·{" "}
+              Ordered on {new Date(order.created_at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })} ·{" "}
               {order.delivery_type === "delivery" ? "Home Delivery" : "Pickup"} ·{" "}
               <span className="capitalize">{order.payment_method}</span>
             </p>

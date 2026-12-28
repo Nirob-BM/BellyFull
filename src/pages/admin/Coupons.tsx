@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Tag, Trash2 } from "lucide-react";
+import { Tag, Trash2, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +24,14 @@ interface Coupon {
   used_count: number;
 }
 
+const emptyForm = {
+  code: "", discountType: "percent", discountValue: "10",
+  minSubtotal: "0", maxDiscount: "", expiresAt: "", usageLimit: "",
+};
+// datetime-local value in Asia/Dhaka wall time from a stored instant.
+const toDhakaLocalInput = (iso: string) =>
+  new Date(new Date(iso).getTime() + 6 * 60 * 60 * 1000).toISOString().slice(0, 16);
+
 const Coupons = () => {
   const { toast } = useToast();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
@@ -31,10 +39,8 @@ const Coupons = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [toDelete, setToDelete] = useState<Coupon | null>(null);
-  const [form, setForm] = useState({
-    code: "", discountType: "percent", discountValue: "10",
-    minSubtotal: "0", maxDiscount: "", expiresAt: "", usageLimit: "",
-  });
+  const [form, setForm] = useState(emptyForm);
+  const [editing, setEditing] = useState<Coupon | null>(null);
 
   const fetchCoupons = useCallback(async () => {
     setLoading(true);
@@ -53,34 +59,65 @@ const Coupons = () => {
 
   useEffect(() => { void fetchCoupons(); }, [fetchCoupons]);
 
+  const startEdit = (coupon: Coupon) => {
+    setEditing(coupon);
+    setForm({
+      code: coupon.code,
+      discountType: coupon.discount_type,
+      discountValue: String(coupon.discount_value),
+      minSubtotal: String(coupon.min_subtotal ?? 0),
+      maxDiscount: coupon.max_discount ? String(coupon.max_discount) : "",
+      expiresAt: coupon.expires_at ? toDhakaLocalInput(coupon.expires_at) : "",
+      usageLimit: coupon.usage_limit ? String(coupon.usage_limit) : "",
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const cancelEdit = () => { setEditing(null); setForm(emptyForm); };
+
   const createCoupon = async () => {
     if (saving) return; // double-submit guard
-    const result = validateCouponForm(form);
+    // Expiry is entered as Asia/Dhaka wall time, wherever the admin is.
+    const result = validateCouponForm({
+      ...form,
+      expiresAt: form.expiresAt ? `${form.expiresAt}:00+06:00` : "",
+    });
     if (!result.ok) {
       toast({ title: result.title, description: result.description, variant: "destructive" });
       return;
     }
+    if (editing && result.payload.usage_limit !== null
+      && result.payload.usage_limit < editing.used_count) {
+      toast({ title: "Usage limit too low",
+        description: `This coupon was already used ${editing.used_count} time(s); the limit cannot be below that.`,
+        variant: "destructive" });
+      return;
+    }
     setSaving(true);
-    const { error } = await supabase.from("coupons").insert(result.payload);
+    // Edit updates in place: used_count and is_active are preserved.
+    const { data: saved, error } = editing
+      ? await supabase.from("coupons").update(result.payload).eq("id", editing.id).select("id")
+      : await supabase.from("coupons").insert(result.payload).select("id");
     setSaving(false);
-    if (error) {
+    if (error || !saved || saved.length === 0) {
       toast({
-        title: "Could not create coupon",
-        description: error.message.toLowerCase().includes("duplicate")
-          ? "That code already exists." : error.message,
+        title: editing ? "Could not save coupon" : "Could not create coupon",
+        description: !error
+          ? "Coupon not found (already deleted?) — nothing was changed."
+          : error.message.toLowerCase().includes("duplicate")
+            ? "That code already exists." : error.message,
         variant: "destructive",
       });
       return;
     }
-    toast({ title: "Coupon created", description: result.payload.code });
-    setForm({ code: "", discountType: "percent", discountValue: "10", minSubtotal: "0", maxDiscount: "", expiresAt: "", usageLimit: "" });
+    toast({ title: editing ? "Coupon updated" : "Coupon created", description: result.payload.code });
+    cancelEdit();
     void fetchCoupons();
   };
 
   const toggleActive = async (coupon: Coupon) => {
-    const { error } = await supabase.from("coupons")
-      .update({ is_active: !coupon.is_active }).eq("id", coupon.id);
-    if (error) {
+    const { data: updated, error } = await supabase.from("coupons")
+      .update({ is_active: !coupon.is_active }).eq("id", coupon.id).select("id");
+    if (error || !updated || updated.length === 0) {
       toast({ title: "Error", description: "Could not update coupon", variant: "destructive" });
       return;
     }
@@ -89,8 +126,8 @@ const Coupons = () => {
 
   const deleteCoupon = async () => {
     if (!toDelete) return;
-    const { error } = await supabase.from("coupons").delete().eq("id", toDelete.id);
-    if (error) {
+    const { data: deleted, error } = await supabase.from("coupons").delete().eq("id", toDelete.id).select("id");
+    if (error || !deleted || deleted.length === 0) {
       toast({ title: "Error", description: "Could not delete coupon", variant: "destructive" });
       return;
     }
@@ -117,7 +154,7 @@ const Coupons = () => {
       )}
 
       <div className="bg-card border rounded-xl p-4 space-y-4">
-        <h2 className="font-semibold">Create coupon</h2>
+        <h2 className="font-semibold">{editing ? `Edit coupon ${editing.code} (used ${editing.used_count}× — count is kept)` : "Create coupon"}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="coupon-code">Code *</Label>
@@ -155,14 +192,21 @@ const Coupons = () => {
               onChange={(e) => setForm({ ...form, usageLimit: e.target.value })} />
           </div>
           <div>
-            <Label htmlFor="coupon-expires">Expires at (optional)</Label>
+            <Label htmlFor="coupon-expires">Expires at, Asia/Dhaka (optional)</Label>
             <Input id="coupon-expires" type="datetime-local" value={form.expiresAt}
               onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
           </div>
         </div>
-        <Button onClick={() => void createCoupon()} disabled={saving || !!loadError}>
-          {saving ? "Creating…" : "Create Coupon"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => void createCoupon()} disabled={saving || !!loadError}>
+            {saving ? "Saving…" : editing ? "Save Changes" : "Create Coupon"}
+          </Button>
+          {editing && (
+            <Button variant="outline" onClick={cancelEdit} disabled={saving}>
+              <X className="w-4 h-4 mr-1" /> Cancel edit
+            </Button>
+          )}
+        </div>
       </div>
 
       {loading ? (
@@ -182,7 +226,7 @@ const Coupons = () => {
                   {coupon.min_subtotal > 0 && ` · min ${formatPrice(coupon.min_subtotal)}`}
                   {coupon.max_discount && ` · cap ${formatPrice(coupon.max_discount)}`}
                   {` · used ${coupon.used_count}${coupon.usage_limit ? `/${coupon.usage_limit}` : ""}`}
-                  {coupon.expires_at && ` · expires ${new Date(coupon.expires_at).toLocaleString()}`}
+                  {coupon.expires_at && ` · expires ${new Date(coupon.expires_at).toLocaleString("en-BD", { timeZone: "Asia/Dhaka" })} (Dhaka)`}
                 </p>
               </div>
               <Badge variant={coupon.is_active ? "default" : "outline"}>
@@ -194,6 +238,11 @@ const Coupons = () => {
                   aria-label={`${coupon.is_active ? "Deactivate" : "Activate"} coupon ${coupon.code}`} />
                 Active
               </label>
+              <Button variant="outline" size="sm" className="min-h-11"
+                aria-label={`Edit coupon ${coupon.code}`}
+                onClick={() => startEdit(coupon)}>
+                <Pencil className="w-4 h-4 mr-1" /> Edit
+              </Button>
               <Button variant="ghost" size="icon" className="text-destructive"
                 aria-label={`Delete coupon ${coupon.code}`}
                 onClick={() => setToDelete(coupon)}>
@@ -208,7 +257,7 @@ const Coupons = () => {
         open={!!toDelete}
         onOpenChange={(open) => { if (!open) setToDelete(null); }}
         title={`Delete coupon ${toDelete?.code ?? ""}?`}
-        description="Customers will no longer be able to use this code. Past orders keep their discount record."
+        description={`Customers will no longer be able to use this code and its used count (${toDelete?.used_count ?? 0}) is lost. Past orders keep their discount record. To fix a typo, use Edit instead.`}
         confirmLabel="Delete"
         onConfirm={deleteCoupon}
       />

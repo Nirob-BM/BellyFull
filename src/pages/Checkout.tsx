@@ -62,6 +62,53 @@ const newIdempotencyKey = () =>
     ? crypto.randomUUID()
     : `bf-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 
+// The idempotency key survives a refresh (sessionStorage, this tab only)
+// together with a hash of the exact order payload. A retry of the SAME
+// payload after a lost response reuses the key, so the server returns the
+// original order instead of creating a duplicate; any payload change
+// mints a fresh key. Only the hash is stored — no phone/address/txn PII.
+const IDEMPOTENCY_STORAGE_KEY = "bellyfull_idempotency_v1";
+const IDEMPOTENCY_TTL_MS = 2 * 60 * 60 * 1000;
+
+const payloadFingerprint = (payload: unknown): string => {
+  const text = JSON.stringify(payload);
+  // FNV-1a 64-bit: enough to tell "same attempt" from "changed payload".
+  let hash = 0xcbf29ce484222325n;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= BigInt(text.charCodeAt(i));
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16);
+};
+
+const idempotencyKeyFor = (fingerprint: string): string => {
+  try {
+    const raw = window.sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw) as { key?: string; fingerprint?: string; at?: number };
+      if (
+        typeof saved.key === "string" && saved.key &&
+        saved.fingerprint === fingerprint &&
+        typeof saved.at === "number" && Date.now() - saved.at < IDEMPOTENCY_TTL_MS
+      ) {
+        return saved.key;
+      }
+    }
+  } catch { /* storage unavailable: fall through to a fresh key */ }
+  const key = newIdempotencyKey();
+  try {
+    window.sessionStorage.setItem(
+      IDEMPOTENCY_STORAGE_KEY,
+      JSON.stringify({ key, fingerprint, at: Date.now() }),
+    );
+  } catch { /* storage unavailable: key still works for this submit */ }
+  return key;
+};
+
+const clearStoredIdempotencyKey = () => {
+  try { window.sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY); } catch { /* ignore */ }
+};
+
 const Checkout = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -73,9 +120,11 @@ const Checkout = () => {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
-  // One idempotency key per checkout session: double-taps, network
-  // retries and WhatsApp+COD both resolve to the same server order.
-  const idempotencyKeyRef = useRef(newIdempotencyKey());
+  // Idempotency key is resolved per submit from sessionStorage (see
+  // idempotencyKeyFor above) so it survives a refresh after a lost
+  // response instead of living only in a ref.
+  const honeypotRef = useRef("");
+  const formStartedAtRef = useRef(Date.now());
   const [paymentSettings, setPaymentSettings] = useState({
     bkash_number: "",
     nagad_number: "",
@@ -395,7 +444,11 @@ const Checkout = () => {
     if (msg.includes("cod_disabled")) return "Cash payment is currently unavailable. Please choose another payment method.";
     if (msg.includes("rate_limited")) return "Too many orders from this phone number. Please wait a while and try again.";
     if (msg.includes("idempotency_payload_mismatch"))
-      return "This order attempt was already used with different details. Please refresh the page and place a new order.";
+      return "This order attempt was already used with different details. Please try placing the order again.";
+    if (msg.includes("order_no_longer_active"))
+      return "Your previous order attempt is no longer active. Please place the order again.";
+    if (msg.includes("delivery_disabled") || msg.includes("delivery_settings_invalid"))
+      return "Home delivery is temporarily unavailable. Please choose pickup or contact us.";
     if (msg.includes("restaurant_closed_at_scheduled_time"))
       return "The restaurant is closed at your scheduled time. Pick a time during opening hours.";
     if (msg.includes("delivery_settings_missing"))
@@ -437,6 +490,10 @@ const Checkout = () => {
       return;
     }
     if (!runValidation(method === "bkash" || method === "nagad")) return;
+    if (honeypotRef.current || Date.now() - formStartedAtRef.current < 3000) {
+      toast({ title: "Please wait a moment", description: "Please review your order and try again.", variant: "destructive" });
+      return;
+    }
 
     // Open the WhatsApp tab synchronously so popup blockers allow it;
     // it is navigated (or closed) once the order result is known.
@@ -459,13 +516,27 @@ const Checkout = () => {
         _delivery_area: deliveryType === "delivery" ? formData.deliveryArea : "",
         _cart_items: items.map((i) => ({ id: i.id, quantity: i.quantity })),
       };
+      const orderNote = formData.orderNote.trim() || undefined;
+      const scheduledFor = scheduleLater && formData.scheduledFor
+        ? new Date(formData.scheduledFor).toISOString() : undefined;
+      const couponCode = appliedCoupon?.code || undefined;
+      // Fingerprint covers every field the server binds to the key, so
+      // an identical retry (even after refresh) reuses the stored key
+      // and any edit mints a new one instead of a payload mismatch.
+      const idempotencyKey = idempotencyKeyFor(payloadFingerprint({
+        ...baseArgs,
+        _cart_items: [...baseArgs._cart_items].sort((a, b) => a.id.localeCompare(b.id)),
+        _order_note: orderNote ?? "",
+        _scheduled_for: scheduledFor ?? "",
+        _coupon_code: couponCode ?? "",
+      }));
       let { data, error } = await supabase.rpc("create_order", {
         ...baseArgs,
-        _idempotency_key: idempotencyKeyRef.current,
-        _order_note: formData.orderNote.trim() || undefined,
-        _scheduled_for: scheduleLater && formData.scheduledFor
-          ? new Date(formData.scheduledFor).toISOString() : undefined,
-        _coupon_code: appliedCoupon?.code || undefined,
+        _idempotency_key: idempotencyKey,
+        _order_note: orderNote,
+        _scheduled_for: scheduledFor,
+        _coupon_code: couponCode,
+        _honeypot: honeypotRef.current || undefined,
       });
       let usedFallback = false;
       if (error && isMissingRpcError(error)) {
@@ -483,6 +554,13 @@ const Checkout = () => {
       }
       if (error) {
         waWindow?.close();
+        // A dead/mismatched replay can never succeed with this key:
+        // drop it so the next submit starts a genuinely new attempt.
+        const errText = (error.message || "").toLowerCase();
+        if (errText.includes("order_no_longer_active") ||
+            errText.includes("idempotency_payload_mismatch")) {
+          clearStoredIdempotencyKey();
+        }
         toast({ title: "Error", description: describeOrderError(error), variant: "destructive" });
         return;
       }
@@ -504,7 +582,9 @@ const Checkout = () => {
       setOrderSummary(snapshot);
       setStep("success");
       clearCart();
-      idempotencyKeyRef.current = newIdempotencyKey();
+      // Order placed: the next order must get a fresh key, never replay
+      // this one (e.g. reordering the identical cart in the same tab).
+      clearStoredIdempotencyKey();
       if (usedFallback && (snapshot.orderNote || snapshot.scheduledFor)) {
         toast({
           title: "Order placed",
@@ -936,6 +1016,9 @@ const Checkout = () => {
               <h2 className="font-semibold">Your Details</h2>
               <div className="space-y-4">
                 <div>
+                  <input type="text" name="company_website" tabIndex={-1} autoComplete="off" aria-hidden="true"
+                    className="absolute -left-[9999px] h-px w-px opacity-0"
+                    onChange={(e) => { honeypotRef.current = e.target.value; }} />
                   <Label htmlFor="fullName">Full Name *</Label>
                   <Input id="fullName" name="fullName" value={formData.fullName}
                     onChange={handleChange} placeholder="Enter your full name"

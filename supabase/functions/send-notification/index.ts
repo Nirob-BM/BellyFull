@@ -9,14 +9,44 @@ const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 // Edge Function secrets. Until then email sending is disabled on purpose
 // (the old onboarding@resend.dev test sender never reached customers).
 const EMAIL_FROM = Deno.env.get("EMAIL_FROM") || Deno.env.get("RESEND_FROM_EMAIL");
-// Restrict CORS to the site origin when configured, e.g.
-//   ALLOWED_ORIGIN="https://bellyfull.lovable.app"
-const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
+// CORS allowlist, fail-closed: ALLOWED_ORIGIN may hold a comma-separated
+// list of exact origins. When unset we default to the live site origin
+// instead of "*" (admin JWT is still required below; CORS is defence in
+// depth so other sites cannot drive this endpoint from a browser).
+const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ||
+  "https://bellyfull.lovable.app")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+const corsHeadersFor = (req: Request): Record<string, string> => {
+  const origin = req.headers.get("Origin") || "";
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+  if (ALLOWED_ORIGINS.includes(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
+};
+
+// Best-effort rate limits (edge isolates are ephemeral; this brakes
+// accidental resend loops and credential probing, it is not a quota):
+// 60/min per IP before auth, 120/hour per admin user after auth.
+const rateHits = new Map<string, { count: number; resetAt: number }>();
+const rateLimited = (key: string, limit: number, windowMs: number): boolean => {
+  const now = Date.now();
+  const entry = rateHits.get(key);
+  if (!entry || now >= entry.resetAt) {
+    rateHits.set(key, { count: 1, resetAt: now + windowMs });
+    if (rateHits.size > 10_000) rateHits.clear();
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > limit;
 };
 
 // Restaurant branding
@@ -46,7 +76,12 @@ const esc = (s: unknown): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
-const sendEmail = async (to: string, subject: string, html: string) => {
+const sendEmail = async (
+  to: string,
+  subject: string,
+  html: string,
+  idempotencyKey: string,
+) => {
   if (!RESEND_API_KEY || !EMAIL_FROM) {
     throw new Error(
       "Email not configured: set RESEND_API_KEY and EMAIL_FROM (verified Resend domain) in Edge Function secrets.",
@@ -57,6 +92,9 @@ const sendEmail = async (to: string, subject: string, html: string) => {
     headers: {
       "Content-Type": "application/json",
       "Authorization": `Bearer ${RESEND_API_KEY}`,
+      // Same order/reservation + action + row version within Resend's
+      // idempotency window sends once, even on double-click/retry.
+      "Idempotency-Key": idempotencyKey,
     },
     body: JSON.stringify({
       from: EMAIL_FROM,
@@ -529,9 +567,24 @@ const getReservationEmailContent = (
 };
 
 const handler = async (req: Request): Promise<Response> => {
+  const corsHeaders = corsHeadersFor(req);
   // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return new Response(
+      JSON.stringify({ error: "Method not allowed" }),
+      { status: 405, headers: { "Content-Type": "application/json", ...corsHeaders } },
+    );
+  }
+  const ip = (req.headers.get("x-forwarded-for") || "unknown")
+    .split(",")[0].trim();
+  if (rateLimited(`ip:${ip}`, 60, 60_000)) {
+    return new Response(
+      JSON.stringify({ error: "Too many requests" }),
+      { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "60", ...corsHeaders } },
+    );
   }
 
   try {
@@ -573,6 +626,12 @@ const handler = async (req: Request): Promise<Response> => {
         { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
       );
     }
+    if (rateLimited(`admin:${userId}`, 120, 60 * 60_000)) {
+      return new Response(
+        JSON.stringify({ error: "Too many requests" }),
+        { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "3600", ...corsHeaders } },
+      );
+    }
 
     const body = await req.json().catch(() => null);
     const parsedRequest = notificationSchema.safeParse(body);
@@ -587,12 +646,15 @@ const handler = async (req: Request): Promise<Response> => {
     let recipientEmail: string | null;
     let recipientName: string;
     let emailDetails: NotificationDetails;
+    let idempotencyKey: string;
 
     if (type === "order") {
+      // Soft-deleted orders must never be emailed about.
       const { data: order, error } = await supabase
         .from("orders")
-        .select("id, user_email, user_name, total_amount, order_status")
+        .select("id, user_email, user_name, total_amount, order_status, updated_at")
         .eq("id", requestDetails.orderId)
+        .is("deleted_at", null)
         .maybeSingle();
 
       if (error || !order) {
@@ -610,16 +672,20 @@ const handler = async (req: Request): Promise<Response> => {
 
       recipientEmail = order.user_email;
       recipientName = order.user_name;
+      // updated_at versions the key: a later status flip is a new email,
+      // a double-click on the same flip is not.
+      idempotencyKey = `notification/order/${order.id}/${action}/${order.updated_at}`;
       emailDetails = {
         orderId: order.id,
         amount: Number(order.total_amount),
-        rejectionReason: requestDetails.rejectionReason,
+        rejectionReason: requestDetails.rejectionReason?.trim() || undefined,
       };
     } else {
       const { data: reservation, error } = await supabase
         .from("reservations")
-        .select("email, name, status, date, time, guests")
+        .select("id, email, name, status, date, time, guests, updated_at")
         .eq("id", requestDetails.reservationId)
+        .is("deleted_at", null)
         .maybeSingle();
 
       if (error || !reservation) {
@@ -637,6 +703,8 @@ const handler = async (req: Request): Promise<Response> => {
 
       recipientEmail = reservation.email;
       recipientName = reservation.name;
+      idempotencyKey =
+        `notification/reservation/${reservation.id}/${action}/${reservation.updated_at}`;
       emailDetails = {
         date: reservation.date,
         time: reservation.time,
@@ -658,7 +726,8 @@ const handler = async (req: Request): Promise<Response> => {
     await sendEmail(
       recipientEmail,
       emailContent.subject,
-      emailContent.html
+      emailContent.html,
+      idempotencyKey,
     );
 
     console.log("Email sent successfully");

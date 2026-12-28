@@ -3,9 +3,10 @@ import Seo from "@/components/Seo";
 import Header from "@/components/Header";
 import Hero from "@/components/Hero";
 import ComingSoonBanner from "@/components/ComingSoonBanner";
-import heroAvifPreload from "@/assets/cover-opt.jpg?w=480;800;1280;1920&format=avif&as=srcset";
 import { useOpeningStatus } from "@/hooks/useOpeningStatus";
 import { buildOpeningHoursSpecification } from "@/lib/openingHours";
+import { useSiteSettings } from "@/hooks/useSiteSettings";
+import { safeHttpUrl, telHref } from "@/lib/publicFrontend";
 
 // Defer non-critical below-the-fold sections so the hero paints first.
 const About = lazy(() => import("@/components/About"));
@@ -20,20 +21,22 @@ const BlogTeasers = lazy(() => import("@/components/BlogTeasers"));
 const Footer = lazy(() => import("@/components/Footer"));
 const WhatsAppButton = lazy(() => import("@/components/WhatsAppButton"));
 
-const SectionFallback = () => <div className="min-h-[200px]" aria-hidden="true" />;
+const SectionFallback = ({ minHeight = "min-h-[320px]" }: { minHeight?: string }) => (
+  <div className={`${minHeight} animate-pulse bg-muted/30`} aria-hidden="true" />
+);
 
-const faqSchema = {
+const buildFaqSchema = (phoneDisplay: string) => ({
   "@context": "https://schema.org",
   "@type": "FAQPage",
   mainEntity: [
-    { "@type": "Question", name: "Do you accept reservations?", acceptedAnswer: { "@type": "Answer", text: "Yes — book through our website, call 01863-339695, or visit. We confirm reservations as soon as possible during opening hours." } },
+    { "@type": "Question", name: "Do you accept reservations?", acceptedAnswer: { "@type": "Answer", text: `Yes — book through our website, call ${phoneDisplay}, or visit. We confirm reservations as soon as possible during opening hours.` } },
     { "@type": "Question", name: "What dietary options do you offer?", acceptedAnswer: { "@type": "Answer", text: "We offer vegetarian and vegan-friendly options and can accommodate most allergies with advance notice." } },
     { "@type": "Question", name: "Is parking available?", acceptedAnswer: { "@type": "Answer", text: "Yes, parking is available near the restaurant and on Rothkhola Road." } },
     { "@type": "Question", name: "Do you offer takeaway and delivery?", acceptedAnswer: { "@type": "Answer", text: "Yes — takeaway and delivery within Kishoreganj city. Minimum order applies for delivery." } },
     { "@type": "Question", name: "Can you accommodate large groups or private events?", acceptedAnswer: { "@type": "Answer", text: "Yes, we host groups of up to 50 people. Contact us in advance for custom arrangements." } },
     { "@type": "Question", name: "What are your payment options?", acceptedAnswer: { "@type": "Answer", text: "We accept cash, bKash and Nagad." } },
   ],
-};
+});
 
 const Index = () => {
   // Hash scrolling is owned by App's ScrollToHash (retry + re-scroll).
@@ -41,12 +44,30 @@ const Index = () => {
   // as the footer/Location, so they can never disagree (the static
   // Restaurant schema in index.html intentionally omits hours).
   const { hours } = useOpeningStatus();
-  const restaurantHoursSchema = {
+  const { settings } = useSiteSettings();
+  // Structured data derives from the same admin settings as the footer,
+  // so phone/address/socials can never drift from what visitors see.
+  const restaurantSchema = {
     "@context": "https://schema.org",
     "@type": "Restaurant",
     "@id": "https://bellyfull.lovable.app/#restaurant",
-    openingHoursSpecification: buildOpeningHoursSpecification(hours),
+    name: settings.general.restaurantName,
+    telephone: telHref(settings.general.phone)?.replace("tel:", "") ?? undefined,
+    email: settings.general.email || undefined,
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: settings.general.address,
+      addressLocality: "Kishoreganj",
+      addressCountry: "BD",
+    },
+    sameAs: [settings.general.facebookUrl, settings.general.instagramUrl]
+      .map((u) => safeHttpUrl(u))
+      .filter(Boolean),
+    ...(hours.length > 0
+      ? { openingHoursSpecification: buildOpeningHoursSpecification(hours) }
+      : {}),
   };
+  const faqSchema = buildFaqSchema(settings.general.phone);
 
   return (
     <div className="min-h-screen">
@@ -56,37 +77,38 @@ const Index = () => {
         path="/"
         ogDescription="Kishoreganj's first authentic multicuisine restaurant & cafe."
       >
-        <link
-          rel="preload"
-          as="image"
-          type="image/avif"
-          imageSrcSet={heroAvifPreload}
-          imageSizes="100vw"
-          fetchPriority="high"
-        />
         <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
-        {hours.length > 0 && (
-          <script type="application/ld+json">{JSON.stringify(restaurantHoursSchema)}</script>
-        )}      </Seo>
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:bg-primary focus:text-primary-foreground focus:px-4 focus:py-2 focus:rounded-md focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-secondary"
-      >
-        Skip to main content
-      </a>
+        <script type="application/ld+json">{JSON.stringify(restaurantSchema)}</script>
+      </Seo>
       <Header />
       <ComingSoonBanner />
       <main id="main-content">
         <Hero />
-        <Suspense fallback={<SectionFallback />}>
+        <Suspense fallback={<SectionFallback minHeight="min-h-[560px]" />}>
           <About />
+        </Suspense>
+        <Suspense fallback={<SectionFallback minHeight="min-h-[480px]" />}>
           <CategoryShowcase />
+        </Suspense>
+        <Suspense fallback={<SectionFallback minHeight="min-h-[360px]" />}>
           <PopularItems />
+        </Suspense>
+        <Suspense fallback={<SectionFallback minHeight="min-h-[720px]" />}>
           <Menu />
+        </Suspense>
+        <Suspense fallback={<SectionFallback minHeight="min-h-[640px]" />}>
           <Reservation />
+        </Suspense>
+        <Suspense fallback={<SectionFallback minHeight="min-h-[480px]" />}>
           <Testimonials />
+        </Suspense>
+        <Suspense fallback={<SectionFallback minHeight="min-h-[720px]" />}>
           <Location />
+        </Suspense>
+        <Suspense fallback={<SectionFallback minHeight="min-h-[420px]" />}>
           <BlogTeasers />
+        </Suspense>
+        <Suspense fallback={<SectionFallback minHeight="min-h-[480px]" />}>
           <FAQ />
         </Suspense>
       </main>

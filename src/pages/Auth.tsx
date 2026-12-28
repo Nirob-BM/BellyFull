@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Mail, Lock, Eye, EyeOff, ChefHat } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,9 +10,13 @@ import { z } from 'zod';
 import Seo from "@/components/Seo";
 import { supabase } from '@/integrations/supabase/client';
 
+// One minimum everywhere (sign-in hint, reset, placeholder). Note: this
+// only rejects short passwords client-side; Supabase Auth policy + MFA
+// must also be set in the dashboard — code cannot enforce those.
+export const ADMIN_PASSWORD_MIN = 10;
 const loginSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  email: z.string().trim().email('Invalid email address'),
+  password: z.string().min(ADMIN_PASSWORD_MIN, `Password must be at least ${ADMIN_PASSWORD_MIN} characters`),
 });
 
 const Auth = () => {
@@ -22,6 +26,15 @@ const Auth = () => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isRecovery, setIsRecovery] = useState(false);
   const [newPassword, setNewPassword] = useState('');
+  const [resetCooldown, setResetCooldown] = useState(0);
+  const [isResetting, setIsResetting] = useState(false);
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  // Intended admin page after login (?next=/69/orders or router state),
+  // restricted to the admin area so it can never be an open redirect.
+  const rawNext = searchParams.get('next')
+    || (location.state as { from?: string } | null)?.from || '';
+  const nextPath = /^\/69(\/|\?|$)/.test(rawNext) ? rawNext : '/69';
 
   useEffect(() => {
     if (window.location.hash.includes('type=recovery')) setIsRecovery(true);
@@ -31,9 +44,21 @@ const Auth = () => {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  useEffect(() => {
+    if (resetCooldown <= 0) return;
+    const t = setTimeout(() => setResetCooldown((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resetCooldown]);
+
   const handleForgotPassword = async () => {
-    if (!formData.email) { setErrors({ email: 'Enter your email first, then tap Forgot password' }); return; }
-    const { error } = await supabase.auth.resetPasswordForEmail(formData.email, {
+    if (resetCooldown > 0) return;
+    const email = formData.email.trim().toLowerCase();
+    if (!z.string().email().safeParse(email).success) {
+      setErrors({ email: 'Enter a valid email first, then tap Forgot password' });
+      return;
+    }
+    setResetCooldown(60); // client cooldown; server rate limit still applies
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/auth`,
     });
     toast(error
@@ -43,10 +68,19 @@ const Auth = () => {
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 8) { toast({ title: 'Password too short', description: 'Use at least 8 characters.', variant: 'destructive' }); return; }
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) toast({ title: 'Reset failed', description: 'The link may have expired. Request a new one.', variant: 'destructive' });
-    else { toast({ title: 'Password updated', description: 'You can now sign in.' }); setIsRecovery(false); navigate('/69'); }
+    if (newPassword.length < ADMIN_PASSWORD_MIN) {
+      toast({ title: 'Password too short', description: `Use at least ${ADMIN_PASSWORD_MIN} characters.`, variant: 'destructive' });
+      return;
+    }
+    if (isResetting) return;
+    setIsResetting(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) toast({ title: 'Reset failed', description: 'The link may have expired. Request a new one.', variant: 'destructive' });
+      else { toast({ title: 'Password updated', description: 'You can now sign in.' }); setIsRecovery(false); setNewPassword(''); navigate(nextPath); }
+    } finally {
+      setIsResetting(false);
+    }
   };
 
   const { signIn, user } = useAuth();
@@ -55,9 +89,9 @@ const Auth = () => {
 
   useEffect(() => {
     if (user && !isRecovery) {
-      navigate('/69');
+      navigate(nextPath);
     }
-  }, [user, navigate, isRecovery]);
+  }, [user, navigate, isRecovery, nextPath]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -69,7 +103,7 @@ const Auth = () => {
     setErrors({});
 
     try {
-      loginSchema.parse(formData);
+      loginSchema.parse({ email: formData.email.trim().toLowerCase(), password: formData.password });
     } catch (err) {
       if (err instanceof z.ZodError) {
         const fieldErrors: Record<string, string> = {};
@@ -86,13 +120,13 @@ const Auth = () => {
     setIsSubmitting(true);
 
     try {
-      const { error } = await signIn(formData.email, formData.password);
+      const { error } = await signIn(formData.email.trim().toLowerCase(), formData.password);
       if (error) {
         // Generic message to prevent account enumeration
         toast({ title: 'Login Failed', description: 'Invalid credentials or unable to sign in.', variant: 'destructive' });
       } else {
         toast({ title: 'Welcome back!', description: 'You have successfully logged in.' });
-        navigate('/69');
+        navigate(nextPath);
       }
     } finally {
       setIsSubmitting(false);
@@ -173,16 +207,17 @@ const Auth = () => {
             >
               {isSubmitting ? 'Please wait...' : 'Sign In'}
             </Button>
-            <button type="button" onClick={handleForgotPassword} className="w-full text-sm text-gold-text hover:underline">
-              Forgot password?
+            <button type="button" onClick={handleForgotPassword} disabled={resetCooldown > 0}
+              className="w-full text-sm text-gold-text hover:underline disabled:opacity-60 disabled:no-underline">
+              {resetCooldown > 0 ? `Forgot password? Wait ${resetCooldown}s to resend` : 'Forgot password?'}
             </button>
           </form>
           {isRecovery && (
             <form onSubmit={handleResetPassword} className="space-y-4 mt-6">
               <p className="text-sm text-muted-foreground">Set a new password for your admin account.</p>
-              <Input type="password" placeholder="New password (min 8 characters)" aria-label="New password"
+              <Input type="password" placeholder={`New password (min ${ADMIN_PASSWORD_MIN} characters)`} aria-label="New password"
                 value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="h-12" autoComplete="new-password" />
-              <Button type="submit" size="lg" className="w-full h-12">Update password</Button>
+              <Button type="submit" size="lg" className="w-full h-12" disabled={isResetting}>{isResetting ? 'Updating…' : 'Update password'}</Button>
             </form>
           )}
 

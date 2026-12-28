@@ -34,6 +34,67 @@ interface AppDownloadModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
+/**
+ * Locally generated QR matrix for https://bellyfull.lovable.app
+ * (byte mode, error correction M). Rendered as inline SVG with a
+ * 4-module quiet zone; replaces the api.qrserver.com image, which was
+ * blank when blocked/offline and leaked visitor IP/origin.
+ */
+const QR_MATRIX = [
+  "11111110010000110101101111111",
+  "10000010100110101110001000001",
+  "10111010111100111001001011101",
+  "10111010000000011100001011101",
+  "10111010000000010101001011101",
+  "10000010011101101001101000001",
+  "11111110101010101010101111111",
+  "00000000000110101100000000000",
+  "01110110000010011111000000110",
+  "00110101110111000101111111101",
+  "11011010111101101110101000010",
+  "00101100110001111000100000001",
+  "00011111011101100101010100111",
+  "10111001001011001111001101101",
+  "00011110110111111001001111001",
+  "10110101110111111011011011010",
+  "11010111110100111100110111011",
+  "01101001111001101100000100100",
+  "10111010101100011010101000000",
+  "00001100101000000110011001110",
+  "01000111111010001111111111110",
+  "00000000101001001010100011011",
+  "11111110010110101101101010110",
+  "10000010100010100000100010001",
+  "10111010010111010010111111101",
+  "10111010111111101101000011010",
+  "10111010111011011110100100101",
+  "10000010100011001010101011010",
+  "11111110001101011011100101010",
+];
+
+const LocalQrCode = () => {
+  const size = QR_MATRIX.length;
+  const quiet = 4;
+  const total = size + quiet * 2;
+  const path = QR_MATRIX.flatMap((row, y) =>
+    [...row].flatMap((cell, x) =>
+      cell === "1" ? [`M${x + quiet} ${y + quiet}h1v1h-1z`] : [],
+    ),
+  ).join("");
+  return (
+    <svg
+      viewBox={`0 0 ${total} ${total}`}
+      role="img"
+      aria-label="QR code to open Belly Full on another device"
+      className="h-24 w-24 sm:h-28 sm:w-28"
+      shapeRendering="crispEdges"
+    >
+      <rect width={total} height={total} fill="#ffffff" />
+      <path d={path} fill="#0d3b3a" />
+    </svg>
+  );
+};
+
 const AppDownloadModal = ({ open, onOpenChange }: AppDownloadModalProps) => {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
     () => getCachedInstallEvent(),
@@ -53,9 +114,11 @@ const AppDownloadModal = ({ open, onOpenChange }: AppDownloadModalProps) => {
       ? window.location.origin
       : "https://bellyfull.lovable.app";
 
-  const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(
-    siteUrl,
-  )}&bgcolor=ffffff&color=0d3b3a&margin=10`;
+  // QR for the canonical production URL, generated locally at build time
+  // (matrix embedded below) — no third-party QR service, works offline,
+  // and leaks nothing. The copy/share buttons below still use the
+  // current origin for preview deployments.
+  const isCanonicalOrigin = siteUrl === "https://bellyfull.lovable.app";
 
   useEffect(() => {
     return subscribeInstallEvent((e) => {
@@ -233,7 +296,7 @@ const AppDownloadModal = ({ open, onOpenChange }: AppDownloadModalProps) => {
               {/* Manual per-platform instructions */}
               {!installAvailable && (
                 <div className="rounded-xl bg-primary-foreground/5 border border-primary-foreground/10 p-5">
-                  <p className="text-xs uppercase tracking-wider text-primary-foreground/60 mb-1">
+                  <p className="text-xs uppercase tracking-wider text-primary-foreground/80 mb-1">
                     {isMobilePlatform ? "Mobile" : "Your device"}
                   </p>
                   <p className="font-semibold text-primary-foreground mb-3">
@@ -256,22 +319,23 @@ const AppDownloadModal = ({ open, onOpenChange }: AppDownloadModalProps) => {
               <div className="rounded-xl bg-primary-foreground/5 border border-primary-foreground/10 p-5">
                 <div className="flex items-start gap-4">
                   <div className="bg-white rounded-lg p-2 shrink-0">
-                    <img
-                      src={qrSrc}
-                      alt="QR code to open Belly Full on another device"
-                      className="w-24 h-24 sm:w-28 sm:h-28"
-                      loading="lazy"
-                    />
+                    <LocalQrCode />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <QrCode className="h-4 w-4 text-secondary" />
-                      <p className="text-xs uppercase tracking-wider text-primary-foreground/60">
+                      <p className="text-xs uppercase tracking-wider text-primary-foreground/80">
                         Install on another device
                       </p>
                     </div>
                     <p className="text-sm text-primary-foreground/80 mb-3">
                       Scan with your phone camera, or send yourself the link.
+                      {!isCanonicalOrigin && (
+                        <> The QR opens bellyfull.lovable.app; use Copy link for this preview address.</>
+                      )}
+                    </p>
+                    <p className="mb-3 break-all text-xs text-primary-foreground/70">
+                      {siteUrl}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -307,7 +371,7 @@ const AppDownloadModal = ({ open, onOpenChange }: AppDownloadModalProps) => {
               </div>
 
               {platform === "desktop-firefox" && (
-                <div className="flex items-start gap-2 text-xs text-primary-foreground/60">
+                <div className="flex items-start gap-2 text-xs text-primary-foreground/80">
                   <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                   <span>
                     Firefox on desktop doesn't support installing web apps. Use Chrome,
@@ -321,7 +385,7 @@ const AppDownloadModal = ({ open, onOpenChange }: AppDownloadModalProps) => {
           <div className="mt-6 text-center">
             <button
               onClick={() => onOpenChange(false)}
-              className="text-sm text-primary-foreground/60 hover:text-secondary transition-colors underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 items-center px-3 text-sm text-primary-foreground/80 hover:text-secondary transition-colors underline-offset-4 hover:underline"
             >
               {isInstalled ? "Close" : "Maybe Later"}
             </button>

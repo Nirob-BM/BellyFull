@@ -81,13 +81,13 @@ const Admin = () => {
   useEffect(() => {
     if (isLoading) return;
     if (!user) {
-      navigate("/auth");
+      navigate(`/auth?next=${encodeURIComponent(location.pathname)}`);
       return;
     }
     if (!isAdmin) {
       navigate("/");
     }
-  }, [user, isAdmin, isLoading, navigate]);
+  }, [user, isAdmin, isLoading, navigate, location.pathname]);
 
   // Close sidebar on route change (mobile)
   useEffect(() => {

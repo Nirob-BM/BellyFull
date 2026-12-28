@@ -53,6 +53,10 @@ export default defineConfig(({ mode }) => ({
         globIgnores: [
           "**/assets/{Admin,Auth,Dashboard,DashboardCharts,MenuManager,Categories,Reservations,Orders,Customers,Contacts,OpeningHours,BlogPosts,Events,Media,Settings,SeoHealth,Reviews,Coupons,ConfirmDialog,MenuThumb,adminValidation}-*.js",
           "**/assets/{jspdf*,autotable*,html2canvas*,purify*,canvg*,fflate*,index.es-*}.js",
+          // Secondary public routes are runtime-cached on first visit
+          // (app-code-cache below) instead of taxing every first visitor's
+          // precache. Home + MenuPage stay precached as the core shell.
+          "**/assets/{Checkout,TrackOrder,ProductDetails,Blog,BlogPost,EventsPage,NotFound}-*.js",
         ],
         runtimeCaching: [
           {
@@ -61,6 +65,22 @@ export default defineConfig(({ mode }) => ({
               sameOrigin &&
               /^\/(sitemap\.xml|robots\.txt|manifest\.webmanifest|llms\.txt|sw\.js)$/.test(url.pathname),
             handler: "NetworkOnly",
+          },
+          {
+            // Supabase Storage dish/blog photos (incl. transformed
+            // render variants): CacheFirst so repeat visits and offline
+            // don't re-download multi-MB originals. Must precede the
+            // NetworkOnly rule below — first match wins.
+            urlPattern: ({ url, request }) =>
+              url.hostname.endsWith(".supabase.co") &&
+              url.pathname.includes("/storage/v1/") &&
+              request.destination === "image",
+            handler: "CacheFirst",
+            options: {
+              cacheName: "supabase-image-cache",
+              expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
           },
           {
             // Supabase API/auth/realtime-adjacent HTTP: never serve stale
@@ -78,7 +98,7 @@ export default defineConfig(({ mode }) => ({
             handler: "CacheFirst",
             options: {
               cacheName: "app-code-cache",
-              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
@@ -130,8 +150,9 @@ export default defineConfig(({ mode }) => ({
           // splits them into on-demand chunks kept out of the precache
           // via globIgnores above.
           if (id.includes("@supabase")) return "vendor-supabase";
-          if (id.includes("date-fns")) return "vendor-date";
-          if (id.includes("zod")) return "vendor-validation";
+          // date-fns (admin export only) and zod (Auth only) are NOT
+          // manual chunks: forcing lazy-only deps into named chunks
+          // hoists them into the eager precache for every visitor.
           if (id.includes("react-router")) return "vendor-router";
           if (id.includes("react-dom") || /[\\/]react[\\/]/.test(id)) return "vendor-react";
           // framer-motion / @radix-ui / lucide-react are deliberately NOT

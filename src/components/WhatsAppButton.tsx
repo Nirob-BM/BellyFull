@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { WHATSAPP_NUMBER } from "@/lib/siteConfig";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, ShoppingBag, HelpCircle, MessageCircle } from "lucide-react";
@@ -25,6 +25,21 @@ const options = [
 
 const WhatsAppButton = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsOpen(false);
+        toggleRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    popoverRef.current?.querySelector<HTMLElement>("button")?.focus();
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isOpen]);
   const { totalItems } = useCart();
   const hasCart = totalItems > 0;
 
@@ -44,6 +59,10 @@ const WhatsAppButton = () => {
       <AnimatePresence>
         {isOpen && (
           <motion.div
+            ref={popoverRef}
+            id="whatsapp-options"
+            role="menu"
+            aria-label="WhatsApp options"
             initial={{ opacity: 0, y: 20, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.9 }}
@@ -55,6 +74,7 @@ const WhatsAppButton = () => {
             {options.map((opt) => (
               <button
                 key={opt.label}
+                role="menuitem"
                 onClick={() => handleOption(opt.message)}
                 className="flex min-h-11 items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -67,8 +87,11 @@ const WhatsAppButton = () => {
       </AnimatePresence>
 
       <motion.button
+        ref={toggleRef}
         whileTap={{ scale: 0.9 }}
         onClick={() => setIsOpen(!isOpen)}
+        aria-haspopup="menu"
+        aria-controls="whatsapp-options"
         className="h-12 w-12 sm:h-14 sm:w-14 md:h-16 md:w-16 rounded-full bg-[#128C4B] text-white shadow-lg flex items-center justify-center hover:brightness-110 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         aria-label="Chat on WhatsApp" aria-expanded={isOpen}
       >

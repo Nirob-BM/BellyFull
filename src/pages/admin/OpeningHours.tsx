@@ -75,12 +75,13 @@ const OpeningHours = () => {
       return false;
     }
     setIsSavingHolidays(true);
-    const { error } = await supabase
+    const { data: saved, error } = await supabase
       .from('site_settings')
-      .upsert({ key: 'holiday_closures', value: { dates: list.map((h) => ({ date: h.date, label: h.label })) } }, { onConflict: 'key' });
+      .upsert({ key: 'holiday_closures', value: { dates: list.map((h) => ({ date: h.date, label: h.label })) } }, { onConflict: 'key' })
+      .select('key');
     setIsSavingHolidays(false);
-    if (error) {
-      toast({ title: 'Holiday not saved', description: error.message, variant: 'destructive' });
+    if (error || !saved || saved.length === 0) {
+      toast({ title: 'Holiday not saved', description: error?.message || 'Nothing was written — please retry.', variant: 'destructive' });
       await fetchHolidays();
       return false;
     }
@@ -143,7 +144,7 @@ const OpeningHours = () => {
     }
     setIsSaving(true);
     // One request for all 7 days so it either all saves or nothing does.
-    const { error } = await supabase.from('opening_hours').upsert(
+    const { data: saved, error } = await supabase.from('opening_hours').upsert(
       hours.map((h) => ({
         id: h.id,
         day_of_week: h.day_of_week,
@@ -153,14 +154,16 @@ const OpeningHours = () => {
         is_closed: !!h.is_closed,
       })),
       { onConflict: 'id' },
-    );
-    if (error) {
-      toast({ title: 'Nothing was saved', description: error.message || 'Failed to save opening hours.', variant: 'destructive' });
+    ).select('id');
+    if (error || !saved || saved.length !== hours.length) {
+      // Keep the admin's edits on screen so they can retry — refetching
+      // here used to silently discard everything they typed.
+      toast({ title: 'Nothing was saved', description: error?.message || 'Some days were not written. Your edits are still here — please retry.', variant: 'destructive' });
     } else {
       setShowErrors(false);
       toast({ title: 'Success', description: 'Opening hours updated for all days' });
+      await fetchHours();
     }
-    await fetchHours();
     setIsSaving(false);
   };
 

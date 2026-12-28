@@ -5,6 +5,8 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { usePublishedBlogPosts, type PublishedBlogPost } from "@/hooks/usePublicData";
 import { sanitizeImageUrl } from "@/lib/imageUrl";
+import { supabaseImageSrcSet } from "@/lib/publicFrontend";
+import { ErrorRetry } from "@/components/PublicState";
 
 type BlogPost = PublishedBlogPost;
 
@@ -31,9 +33,9 @@ const BlogGrid = ({ posts }: { posts: BlogPost[] }) => (
         className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-elegant transition-shadow hover:shadow-elegant-lg"
       >
         {img ? (
-          <img src={img} alt={post.title} loading="lazy" decoding="async" className="h-44 w-full object-cover sm:h-48" />
+          <img src={img} srcSet={supabaseImageSrcSet(img)} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" alt={post.title} width={640} height={360} loading="lazy" decoding="async" className="aspect-[16/9] w-full object-cover" />
         ) : (
-          <div className="flex h-32 w-full items-center justify-center bg-muted sm:h-48" aria-hidden="true">
+          <div className="flex aspect-[16/9] w-full items-center justify-center bg-muted" aria-hidden="true">
             <Newspaper className="h-10 w-10 text-muted-foreground" />
           </div>
         )}
@@ -59,7 +61,7 @@ const BlogGrid = ({ posts }: { posts: BlogPost[] }) => (
 
 const Blog = () => {
   // Same shared query as the homepage teasers — one source of posts.
-  const { data, isLoading: loading, isError: error } = usePublishedBlogPosts();
+  const { data, isLoading: loading, isError: error, refetch, isRefetching } = usePublishedBlogPosts();
   const posts = data ?? [];
 
   return (
@@ -85,9 +87,11 @@ const Blog = () => {
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
           ) : error ? (
-            <p className="py-16 text-center text-muted-foreground" role="status">
-              We couldn't load our blog posts right now. Please try again in a moment.
-            </p>
+            <ErrorRetry
+              message="We couldn't load our blog posts right now. Please check your connection and try again."
+              onRetry={() => void refetch()}
+              isRetrying={isRefetching}
+            />
           ) : posts.length > 0 && Date.now() - new Date(posts[0].published_at || posts[0].created_at).getTime() > 180 * 24 * 60 * 60 * 1000 ? (
             <>
               <p className="mx-auto mb-8 max-w-2xl rounded-xl border border-border bg-card px-4 py-3 text-center text-sm text-muted-foreground" role="note">

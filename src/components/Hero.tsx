@@ -3,11 +3,14 @@ import { Button } from "@/components/ui/button";
 import { ChevronDown, Star } from "lucide-react";
 import coverImage from "@/assets/cover-opt.jpg";
 import { GOOGLE_RATING, GOOGLE_REVIEW_COUNT } from "@/lib/siteConfig";
+import { useActiveMenuItems } from "@/hooks/usePublicData";
 import coverAvif from "@/assets/cover-opt.jpg?w=480;800;1280;1920&format=avif&as=srcset";
 import coverWebp from "@/assets/cover-opt.jpg?w=480;800;1280;1920&format=webp&as=srcset";
 import coverJpeg from "@/assets/cover-opt.jpg?w=480;800;1280;1920&format=jpeg&as=srcset";
 
 const Hero = () => {
+  const { data: menuItems } = useActiveMenuItems<{ id: string }>();
+  const dishCount = menuItems ? String(menuItems.length) : "—";
   return (
     <section id="home" className="relative min-h-[100dvh] flex items-center justify-center overflow-hidden">
       {/* Background Image with Overlay */}
@@ -34,8 +37,8 @@ const Hero = () => {
 
       {/* Decorative Elements */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-16 left-4 sm:top-20 sm:left-10 w-20 h-20 sm:w-32 sm:h-32 bg-secondary/20 rounded-full blur-3xl animate-float" />
-        <div className="absolute bottom-32 right-6 sm:bottom-40 sm:right-20 w-28 h-28 sm:w-48 sm:h-48 bg-secondary/15 rounded-full blur-3xl animate-float" style={{ animationDelay: "2s" }} />
+        <div className="absolute top-16 left-4 sm:top-20 sm:left-10 w-20 h-20 sm:w-32 sm:h-32 bg-secondary/20 rounded-full blur-3xl animate-float motion-reduce:animate-none" />
+        <div className="absolute bottom-32 right-6 sm:bottom-40 sm:right-20 w-28 h-28 sm:w-48 sm:h-48 bg-secondary/15 rounded-full blur-3xl animate-float motion-reduce:animate-none" style={{ animationDelay: "2s" }} />
       </div>
 
       <div className="relative container z-10 text-center px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 pb-24 sm:pb-20">
@@ -114,7 +117,7 @@ const Hero = () => {
             {[
               { value: `${GOOGLE_RATING.toFixed(1)}★`, label: "Google Rating" },
               { value: String(GOOGLE_REVIEW_COUNT), label: "Google Reviews" },
-              { value: "11", label: "Dishes" },
+              { value: dishCount, label: "Dishes" },
             ].map((stat) => (
               <div key={stat.label} className="text-center min-w-[80px]">
                 <div className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-secondary">{stat.value}</div>

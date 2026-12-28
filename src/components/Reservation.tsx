@@ -7,23 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { z } from "zod";
-
-const reservationSchema = z.object({
-  name: z.string().trim().min(2, "Name must be at least 2 characters").max(100, "Name is too long"),
-  phone: z.string().trim().min(5, "Please enter a valid phone number").max(20, "Phone number is too long"),
-  email: z.string().trim().email("Please enter a valid email").max(255, "Email is too long"),
-  date: z.string().min(1, "Please select a date"),
-  time: z.string().min(1, "Please select a time"),
-  guests: z.string().min(1, "Please select number of guests"),
-  special_requests: z.string().max(500, "Special requests must be less than 500 characters").optional(),
-});
+import { dhakaDateString, dhakaTimeString, validateReservation } from "@/lib/publicFrontend";
 
 const Reservation = () => {
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -38,22 +29,22 @@ const Reservation = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Validate form data
-    const result = reservationSchema.safeParse(formData);
-    if (!result.success) {
-      const firstError = result.error.issues[0];
+    const validationError = validateReservation(formData);
+    if (validationError) {
+      setFormError(validationError);
       toast({
         title: "Validation Error",
-        description: firstError.message,
+        description: validationError,
         variant: "destructive",
       });
       return;
     }
+    setFormError(null);
 
     setIsSubmitting(true);
 
     try {
-      const guestsValue = formData.guests === "10+" ? 10 : parseInt(formData.guests, 10);
+      const guestsValue = parseInt(formData.guests, 10);
       
       const { error } = await supabase.from("reservations").insert({
         name: formData.name.trim(),
@@ -89,8 +80,10 @@ const Reservation = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  // Get minimum date (today)
-  const today = new Date().toISOString().split("T")[0];
+  // Restaurant timezone, not the visitor's (UTC date was wrong near midnight)
+  const today = dhakaDateString();
+  const maxDate = dhakaDateString(new Date(Date.now() + 60 * 24 * 60 * 60 * 1000));
+  const minTime = formData.date === today ? dhakaTimeString() : undefined;
 
   return (
     <section id="reservation" className="scroll-mt-24 py-16 md:py-24 sm:scroll-mt-28 bg-primary relative overflow-hidden" ref={ref}>
@@ -168,7 +161,7 @@ const Reservation = () => {
                     <label htmlFor="reservation-phone" className="block text-sm font-medium text-foreground">Phone number</label>
                     <div className="relative">
                       <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                      <Input id="reservation-phone" type="tel" name="phone" autoComplete="tel" placeholder="Phone Number" value={formData.phone} onChange={handleChange} required maxLength={20} className="pl-10 h-12" />
+                      <Input id="reservation-phone" type="tel" name="phone" autoComplete="tel" placeholder="01712345678" inputMode="tel" value={formData.phone} onChange={handleChange} required maxLength={20} className="pl-10 h-12" />
                     </div>
                   </div>
                   <div className="min-w-0 space-y-1.5">
@@ -184,14 +177,14 @@ const Reservation = () => {
                     <label htmlFor="reservation-date" className="block text-sm font-medium text-foreground">Date</label>
                     <div className="relative">
                       <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                      <Input id="reservation-date" type="date" name="date" value={formData.date} onChange={handleChange} required min={today} className="min-w-0 pl-10 pr-2 h-12" />
+                      <Input id="reservation-date" type="date" name="date" value={formData.date} onChange={handleChange} required min={today} max={maxDate} className="min-w-0 pl-10 pr-2 h-12" />
                     </div>
                   </div>
                   <div className="min-w-0 space-y-1.5">
                     <label htmlFor="reservation-time" className="block text-sm font-medium text-foreground">Time</label>
                     <div className="relative">
                       <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                      <Input id="reservation-time" type="time" name="time" value={formData.time} onChange={handleChange} required className="min-w-0 pl-10 pr-2 h-12" />
+                      <Input id="reservation-time" type="time" name="time" value={formData.time} onChange={handleChange} required min={minTime} className="min-w-0 pl-10 pr-2 h-12" />
                     </div>
                   </div>
                 </div>
@@ -201,10 +194,9 @@ const Reservation = () => {
                     <Users className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
                     <select id="reservation-guests" name="guests" value={formData.guests} onChange={handleChange} required className="w-full min-w-0 h-12 pl-10 pr-4 rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
                       <option value="">Select guests</option>
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                      {Array.from({ length: 20 }, (_, i) => i + 1).map((num) => (
                         <option key={num} value={num}>{num} {num === 1 ? 'Guest' : 'Guests'}</option>
                       ))}
-                      <option value="10+">More than 10</option>
                     </select>
                   </div>
                 </div>
@@ -215,6 +207,15 @@ const Reservation = () => {
                     <Textarea id="reservation-requests" name="special_requests" placeholder="Anything we should know?" value={formData.special_requests} onChange={handleChange} maxLength={500} className="pl-10 min-h-[80px] resize-none" />
                   </div>
                 </div>
+
+                {formError && (
+                  <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                    {formError}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Party larger than 20? Please call us so we can arrange seating.
+                </p>
 
                 {/* Submit Button */}
                 <Button 
