@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { sanitizeImageUrl } from "@/lib/imageUrl";
+import { supabaseImageSrcSet } from "@/lib/publicFrontend";
 import { formatPrice } from "@/lib/checkout";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,10 @@ const CartSheet = () => {
                       {sanitizeImageUrl(item.image_url) && (
                         <img
                           src={sanitizeImageUrl(item.image_url) ?? undefined}
+                          srcSet={supabaseImageSrcSet(sanitizeImageUrl(item.image_url), [96, 192])}
+                          sizes="48px"
+                          width={48}
+                          height={48}
                           alt={item.name}
                           className="w-12 h-12 object-cover rounded-lg"
                           loading="lazy"
