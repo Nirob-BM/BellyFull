@@ -23,7 +23,6 @@ interface SitemapEntry {
   priority?: string;
 }
 
-const today = new Date().toISOString().split("T")[0];
 
 // Private/utility routes are noindex and must never appear in the sitemap:
 // /69 (admin), /auth, /checkout, /track-order. Public indexable routes are
@@ -41,15 +40,15 @@ function xmlEscape(value: string): string {
 }
 
 const staticEntries: SitemapEntry[] = [
-  { path: "/", changefreq: "weekly", priority: "1.0", lastmod: today },
-  { path: "/menu", changefreq: "weekly", priority: "0.9", lastmod: today },
-  { path: "/blog", changefreq: "weekly", priority: "0.7", lastmod: today },
-  { path: "/events", changefreq: "weekly", priority: "0.7", lastmod: today },
+  { path: "/", changefreq: "weekly", priority: "1.0" },
+  { path: "/menu", changefreq: "weekly", priority: "0.9" },
+  { path: "/blog", changefreq: "weekly", priority: "0.7" },
+  { path: "/events", changefreq: "weekly", priority: "0.7" },
 ];
 
 async function getDynamicEntries(): Promise<SitemapEntry[]> {
   if (!SUPABASE_URL || !SUPABASE_KEY) {
-    console.warn("[sitemap] VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY not set; static entries only.");
+    console.warn("[sitemap] WARNING: VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY not set — sitemap will contain ONLY the 4 static routes, no product/blog URLs.");
     return [];
   }
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -65,7 +64,7 @@ async function getDynamicEntries(): Promise<SitemapEntry[]> {
         if (error) throw error;
         return (data || []).map((row: { id: string; updated_at: string | null }) => ({
           path: `/product/${encodeURIComponent(row.id)}`,
-          lastmod: row.updated_at ? row.updated_at.split("T")[0] : today,
+          lastmod: row.updated_at ? row.updated_at.split("T")[0] : undefined,
           changefreq: "monthly" as const,
           priority: "0.7",
         }));
@@ -85,7 +84,7 @@ async function getDynamicEntries(): Promise<SitemapEntry[]> {
           .filter((row: { slug: string }) => row.slug)
           .map((row: { slug: string; updated_at: string | null }) => ({
             path: `/blog/${encodeURIComponent(row.slug)}`,
-            lastmod: row.updated_at ? row.updated_at.split("T")[0] : today,
+            lastmod: row.updated_at ? row.updated_at.split("T")[0] : undefined,
             changefreq: "monthly" as const,
             priority: "0.6",
           }));
