@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, useInView } from "framer-motion";
-import { Flame, Leaf, Star, ShoppingBag, Loader2, Eye } from "lucide-react";
+import { Flame, Leaf, Star, ShoppingBag, Eye } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import ImageLightbox from "@/components/ImageLightbox";
 import DishDetailModal, { type DishDetail } from "@/components/DishDetailModal";
@@ -13,6 +13,8 @@ import { useActiveMenuItems } from "@/hooks/usePublicData";
 import { useCart } from "@/contexts/CartContext";
 import { useOpeningStatus } from "@/hooks/useOpeningStatus";
 import { resolveImageUrl, sanitizeImageUrl } from "@/lib/imageUrl";
+import { supabaseImageSrcSet } from "@/lib/publicFrontend";
+import { ErrorRetry, LoadingStatus } from "@/components/PublicState";
 
 // Import local dish images as fallbacks
 import dishBiryani from "@/assets/dish-biryani.jpg";
@@ -63,7 +65,6 @@ interface MenuItem {
 
 const Menu = () => {
   const navigate = useNavigate();
-  const [activeCategory, setActiveCategory] = useState("All");
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -85,11 +86,14 @@ const Menu = () => {
   // Shared cache with CategoryShowcase/PopularItems/MenuPage; realtime
   // invalidation (single channel) replaces the old per-component
   // channel + focus/visibility refetch.
-  const { data: menuRows, isLoading } = useActiveMenuItems<MenuItem>();
-  const menuItems = useMemo(
-    () => applyDishConsistencyList(menuRows ?? []).slice(0, 12),
-    [menuRows],
-  );
+  const { data: menuRows, isLoading, isError, refetch, isRefetching } =
+    useActiveMenuItems<MenuItem>();
+  // Featured = popular dishes first, then the rest in menu order (the old
+  // plain slice(0, 12) labelled arbitrary first rows "Signature").
+  const menuItems = useMemo(() => {
+    const all = applyDishConsistencyList(menuRows ?? []);
+    return [...all.filter((i) => i.is_popular), ...all.filter((i) => !i.is_popular)].slice(0, 12);
+  }, [menuRows]);
 
   useEffect(() => {
     const updateMaxVisible = () => {
@@ -103,9 +107,7 @@ const Menu = () => {
     return () => window.removeEventListener('resize', updateMaxVisible);
   }, []);
 
-  const filteredItems = activeCategory === "All" 
-    ? menuItems 
-    : menuItems.filter(item => item.category === activeCategory);
+  const filteredItems = menuItems;
 
   const handleItemClick = (item: MenuItem) => {
     setSelectedItem(item);
@@ -115,8 +117,9 @@ const Menu = () => {
 
   const handleViewImage = (item: MenuItem, e: React.MouseEvent) => {
     e.stopPropagation();
-    setDetailItem(item);
-    setIsDetailOpen(true);
+    // Eye = full-image lightbox (image click opens the detail modal).
+    setLightboxItem(item);
+    setIsLightboxOpen(true);
   };
 
   const handleImageClick = (item: MenuItem) => {
@@ -133,12 +136,15 @@ const Menu = () => {
       });
       return;
     }
-    addItem({
+    if (!addItem({
       id: item.id,
       name: item.name,
       price: item.price,
       image_url: item.image_url || undefined
-    });
+    })) {
+      toast({ title: "Your cart is full", description: "Remove an item before adding more.", variant: "destructive" });
+      return;
+    }
     toast({
       title: "Added to your order 🎉",
       description: `1x ${item.name} - ৳${item.price}`,
@@ -153,18 +159,13 @@ const Menu = () => {
   };
 
   const getItemImages = (item: MenuItem): string[] => {
-    const allImages: string[] = [];
-    if (item.images && item.images.length > 0) {
-      const cleaned = item.images
-        .map((img) => sanitizeImageUrl(img))
-        .filter((img): img is string => Boolean(img));
-      allImages.push(...cleaned);
-    }
-    if (allImages.length === 0) {
-      const primaryImage = sanitizeImageUrl(item.image_url) || getFallbackImage(item.name, item.category);
-      allImages.push(primaryImage);
-    }
-    return allImages;
+    // Same precedence everywhere: primary image_url first (what cards
+    // show), then gallery images, deduped.
+    const candidates = [item.image_url, ...(item.images ?? [])]
+      .map((img) => sanitizeImageUrl(img))
+      .filter((img): img is string => Boolean(img));
+    const unique = [...new Set(candidates)];
+    return unique.length > 0 ? unique : [getFallbackImage(item.name, item.category)];
   };
 
   const handleAddToOrder = (goToCheckout = false) => {
@@ -177,12 +178,15 @@ const Menu = () => {
       });
       return;
     }
-    addItem({
+    if (!addItem({
       id: selectedItem.id,
       name: selectedItem.name,
       price: selectedItem.price,
       image_url: selectedItem.image_url || undefined
-    }, quantity);
+    }, quantity)) {
+      toast({ title: "Your cart is full", description: "Remove an item before adding more.", variant: "destructive" });
+      return;
+    }
 
     if (goToCheckout) {
       setIsDialogOpen(false);
@@ -229,21 +233,26 @@ const Menu = () => {
 
 
         {/* Loading State */}
-        {isLoading && (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          </div>
+        {isLoading && <LoadingStatus label="Loading menu items" />}
+
+        {/* Error State — a failed load is not an empty menu */}
+        {!isLoading && isError && (
+          <ErrorRetry
+            message="We couldn't load our menu right now. Please check your connection and try again."
+            onRetry={() => void refetch()}
+            isRetrying={isRefetching}
+          />
         )}
 
         {/* Empty State */}
-        {!isLoading && filteredItems.length === 0 && (
+        {!isLoading && !isError && filteredItems.length === 0 && (
           <div className="text-center py-12">
             <p className="text-muted-foreground">No menu items available at the moment.</p>
           </div>
         )}
 
         {/* Menu Grid */}
-        {!isLoading && filteredItems.length > 0 && (
+        {!isLoading && !isError && filteredItems.length > 0 && (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 md:gap-8">
             {filteredItems.slice(0, maxVisible).map((item, index) => (
               <motion.div
@@ -254,27 +263,30 @@ const Menu = () => {
                 className="group bg-card rounded-2xl overflow-hidden shadow-elegant border border-border hover:shadow-elegant-lg transition-all duration-300"
               >
                 {/* Image - Click to go to product details */}
-                <div
-                  className="relative aspect-[4/3] overflow-hidden bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => handleImageClick(item)}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`View details of ${item.name}`}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleImageClick(item); } }}
-                >
+                <div className="relative aspect-[4/3] overflow-hidden bg-muted">
                   <BlurImage
                     src={resolveImageUrl(item.image_url, getFallbackImage(item.name, item.category))}
+                    srcSet={supabaseImageSrcSet(sanitizeImageUrl(item.image_url))}
+                    sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
                     fallbackSrc={getFallbackImage(item.name, item.category)}
+                    labelFallback
                     alt={item.name}
                     wrapperClassName="absolute inset-0 w-full h-full"
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-primary/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-primary/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                  {/* Sibling click target (not a parent of the eye button) */}
+                  <button
+                    type="button"
+                    onClick={() => handleImageClick(item)}
+                    aria-label={`View details of ${item.name}`}
+                    className="absolute inset-0 z-[1] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  />
                   
                   {/* Eye Icon - View Full Image */}
                   <button
                     onClick={(e) => handleViewImage(item, e)}
-                    className="absolute top-2 right-2 md:top-4 md:right-4 flex h-11 w-11 items-center justify-center rounded-full bg-card/90 backdrop-blur-sm text-foreground hover:bg-secondary hover:text-secondary-foreground transition-all duration-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="absolute top-2 right-2 z-[2] md:top-4 md:right-4 flex h-11 w-11 items-center justify-center rounded-full bg-card/90 backdrop-blur-sm text-foreground hover:bg-secondary hover:text-secondary-foreground transition-all duration-200 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     title="View full image"
                     aria-label={`View full image of ${item.name}`}
                   >
@@ -282,7 +294,7 @@ const Menu = () => {
                   </button>
 
                   {/* Badges */}
-                  <div className="absolute top-2 left-2 md:top-4 md:left-4 flex flex-wrap gap-1 md:gap-2">
+                  <div className="pointer-events-none absolute top-2 left-2 z-[2] md:top-4 md:left-4 flex flex-wrap gap-1 md:gap-2">
                     {item.is_popular && (
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 md:px-2 md:py-1 rounded-full bg-secondary text-secondary-foreground text-[10px] md:text-xs font-medium">
                         <Star className="h-2.5 w-2.5 md:h-3 md:w-3 fill-current" />
@@ -290,13 +302,13 @@ const Menu = () => {
                       </span>
                     )}
                     {item.is_spicy && (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 md:px-2 md:py-1 rounded-full bg-destructive text-destructive-foreground text-[10px] md:text-xs font-medium">
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 md:px-2 md:py-1 rounded-full bg-red-700 text-white text-[10px] md:text-xs font-medium">
                         <Flame className="h-2.5 w-2.5 md:h-3 md:w-3" />
                         Spicy
                       </span>
                     )}
                     {item.is_veg && (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 md:px-2 md:py-1 rounded-full bg-green-500 text-white text-[10px] md:text-xs font-medium">
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 md:px-2 md:py-1 rounded-full bg-green-700 text-white text-[10px] md:text-xs font-medium">
                         <Leaf className="h-2.5 w-2.5 md:h-3 md:w-3" />
                         Veg
                       </span>
@@ -304,7 +316,7 @@ const Menu = () => {
                   </div>
 
                   {/* Price Badge */}
-                  <div className="absolute bottom-2 right-2 md:bottom-4 md:right-4">
+                  <div className="pointer-events-none absolute bottom-2 right-2 z-[2] md:bottom-4 md:right-4">
                     <span className="inline-block px-2 py-1 md:px-3 md:py-1.5 rounded-lg bg-card/95 backdrop-blur-sm font-display text-sm md:text-lg font-bold text-gold-text">
                       ৳{item.price}
                     </span>
@@ -345,11 +357,9 @@ const Menu = () => {
           transition={{ delay: 0.6, duration: 0.5 }}
           className="text-center mt-12"
         >
-          <Link to="/menu" className="inline-block rounded-full">
-            <Button size="lg" variant="outline" className="border-primary text-primary hover:bg-primary hover:text-primary-foreground">
-              View Full Menu
-            </Button>
-          </Link>
+          <Button asChild size="lg" variant="outline" className="border-primary text-primary hover:bg-primary hover:text-primary-foreground">
+            <Link to="/menu">View Full Menu</Link>
+          </Button>
         </motion.div>
       </div>
 
