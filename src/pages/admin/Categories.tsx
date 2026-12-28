@@ -39,6 +39,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { validateImageUpload } from './uploadGuard';
 
 interface Category {
   id: string;
@@ -63,6 +64,7 @@ const Categories = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [deleteItemCount, setDeleteItemCount] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [isReordering, setIsReordering] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -132,23 +134,18 @@ const Categories = () => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    // Validate file type
-    if (!file.type.startsWith('image/')) {
-      toast({ title: 'Invalid file', description: 'Please upload an image file', variant: 'destructive' });
-      return;
-    }
-
-    // Validate file size (max 2MB for icons)
-    if (file.size > 2 * 1024 * 1024) {
-      toast({ title: 'File too large', description: 'Icon must be less than 2MB', variant: 'destructive' });
+    // Magic-byte check (max 2MB); SVG rejected.
+    const check = await validateImageUpload(file, 2 * 1024 * 1024);
+    if ('error' in check) {
+      toast({ title: 'Invalid file', description: check.error, variant: 'destructive' });
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
     setIsUploading(true);
 
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `category-${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+      const fileName = `category-${Date.now()}-${Math.random().toString(36).substring(7)}.${check.ext}`;
       const filePath = `categories/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
@@ -163,8 +160,8 @@ const Categories = () => {
       const { data: urlData } = supabase.storage.from('media').getPublicUrl(filePath);
       setFormData({ ...formData, icon_url: urlData.publicUrl });
       toast({ title: 'Uploaded', description: 'Icon uploaded successfully' });
-    } catch (error: any) {
-      toast({ title: 'Upload failed', description: error.message, variant: 'destructive' });
+    } catch (error) {
+      toast({ title: 'Upload failed', description: error instanceof Error ? error.message : 'Upload failed', variant: 'destructive' });
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -245,7 +242,7 @@ const Categories = () => {
               return;
             }
             movedItems = movedRows?.length ?? 0;
-            const { error: updateError } = await supabase
+            const { data: renamedRows, error: updateError } = await supabase
               .from('categories')
               .update({
                 name: newName,
@@ -254,8 +251,9 @@ const Categories = () => {
                 icon_url: finalIconUrl,
                 is_visible: formData.is_visible,
               })
-              .eq('id', editingCategory.id);
-            if (updateError) {
+              .eq('id', editingCategory.id)
+              .select('id');
+            if (updateError || !renamedRows || renamedRows.length === 0) {
               const { error: rollbackError } = await supabase
                 .from('menu_items')
                 .update({ category: editingCategory.name })
@@ -274,7 +272,7 @@ const Categories = () => {
             return;
           }
         } else {
-          const { error } = await supabase
+          const { data: updatedRows, error } = await supabase
             .from('categories')
             .update({
               name: newName,
@@ -283,11 +281,14 @@ const Categories = () => {
               icon_url: finalIconUrl,
               is_visible: formData.is_visible,
             })
-            .eq('id', editingCategory.id);
-          if (error) {
+            .eq('id', editingCategory.id)
+            .select('id');
+          if (error || !updatedRows || updatedRows.length === 0) {
             toast({
               title: 'Error',
-              description: error.message.includes('duplicate')
+              description: !error
+                ? 'Category not found (already deleted?) — nothing was changed.'
+                : error.message.includes('duplicate')
                 ? 'A category with this name already exists'
                 : 'Failed to update category',
               variant: 'destructive',
@@ -364,17 +365,19 @@ const Categories = () => {
   const handleDelete = async () => {
     if (!categoryToDelete || deleteItemCount === null || deleteItemCount !== 0) return;
 
-    const { error } = await supabase
+    const { data: deletedRows, error } = await supabase
       .from('categories')
       .delete()
-      .eq('id', categoryToDelete.id);
+      .eq('id', categoryToDelete.id)
+      .select('id');
 
-    if (error) {
+    if (error || !deletedRows || deletedRows.length === 0) {
       toast({
         title: 'Error',
-        description: 'Failed to delete category',
+        description: error ? 'Failed to delete category' : 'Category already gone — list refreshed.',
         variant: 'destructive',
       });
+      if (!error) fetchCategories();
     } else {
       toast({
         title: 'Success',
@@ -387,12 +390,13 @@ const Categories = () => {
   };
 
   const toggleVisibility = async (category: Category) => {
-    const { error } = await supabase
+    const { data: toggled, error } = await supabase
       .from('categories')
       .update({ is_visible: !category.is_visible })
-      .eq('id', category.id);
+      .eq('id', category.id)
+      .select('id');
 
-    if (error) {
+    if (error || !toggled || toggled.length === 0) {
       toast({
         title: 'Error',
         description: 'Failed to update visibility',
@@ -454,19 +458,30 @@ const Categories = () => {
     setDraggedIndex(index);
   };
 
-  // Saves the whole order and checks every write; on any failure, reload the real order.
+  // Saves the order sequentially (not N parallel writes) and stops at
+  // the first failure; a busy guard stops overlapping reorders from
+  // interleaving. Not atomic without an RPC — on failure the saved
+  // order is reloaded so the screen never lies.
   const persistOrder = async (ordered: Category[]) => {
-    const results = await Promise.all(
-      ordered.map((category, index) =>
-        supabase.from('categories').update({ sort_order: index }).eq('id', category.id),
-      ),
-    );
-    if (results.some((r) => r.error)) {
-      toast({ title: 'Order not saved', description: 'Some categories could not be moved. Showing the saved order.', variant: 'destructive' });
-      fetchCategories();
-      return;
+    if (isReordering) return;
+    setIsReordering(true);
+    try {
+      for (let index = 0; index < ordered.length; index++) {
+        if (ordered[index].sort_order === index) continue;
+        const { data, error } = await supabase
+          .from('categories').update({ sort_order: index })
+          .eq('id', ordered[index].id).select('id');
+        if (error || !data || data.length === 0) {
+          toast({ title: 'Order not fully saved', description: 'A category could not be moved. Showing the saved order.', variant: 'destructive' });
+          fetchCategories();
+          return;
+        }
+      }
+      setCategories(ordered.map((c, index) => ({ ...c, sort_order: index })));
+      toast({ title: 'Success', description: 'Category order updated' });
+    } finally {
+      setIsReordering(false);
     }
-    toast({ title: 'Success', description: 'Category order updated' });
   };
 
   const handleDragEnd = async () => {
@@ -476,6 +491,7 @@ const Categories = () => {
   };
 
   const moveCategory = async (index: number, direction: 'up' | 'down') => {
+    if (isReordering) return;
     const newIndex = direction === 'up' ? index - 1 : index + 1;
     if (newIndex < 0 || newIndex >= categories.length) return;
 
@@ -791,7 +807,7 @@ const Categories = () => {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                     onChange={handleIconUpload}
                     className="hidden"
                   />
