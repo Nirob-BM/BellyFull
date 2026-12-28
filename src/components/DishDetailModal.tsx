@@ -2,7 +2,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import BlurImage from "@/components/ui/blur-image";
 import { Flame, Leaf, Star, Clock, ShoppingBag, AlertTriangle, ChefHat } from "lucide-react";
-import { resolveImageUrl } from "@/lib/imageUrl";
+import { firstUsableImageUrl } from "@/lib/imageUrl";
+import { supabaseImageSrcSet } from "@/lib/publicFrontend";
 import { Link } from "react-router-dom";
 import ShareDishButton from "@/components/ShareDishButton";
 import { dishSharePath } from "@/lib/dishShare";
@@ -46,8 +47,11 @@ const DishDetailModal = ({ item, open, onOpenChange, fallbackImage, onAddToCart 
       <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90dvh] overflow-y-auto overscroll-contain p-0 gap-0 [&>button]:rounded-full [&>button]:bg-card/95 [&>button]:text-foreground [&>button]:opacity-100 [&>button]:shadow-lg">
         <div className="relative h-44 sm:h-64 w-full bg-muted">
           <BlurImage
-            src={resolveImageUrl(item.image_url, fallbackImage)}
+            src={firstUsableImageUrl([item.image_url, ...(item.images ?? [])]) ?? fallbackImage}
+            srcSet={supabaseImageSrcSet(firstUsableImageUrl([item.image_url, ...(item.images ?? [])]))}
+            sizes="(min-width: 640px) 512px, 100vw"
             fallbackSrc={fallbackImage}
+            labelFallback
             alt={item.name}
             wrapperClassName="absolute inset-0 w-full h-full"
             className="w-full h-full object-cover"
@@ -60,7 +64,7 @@ const DishDetailModal = ({ item, open, onOpenChange, fallbackImage, onAddToCart 
               </span>
             )}
             {item.is_veg && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-green-600 text-white text-xs font-medium">
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-green-700 text-white text-xs font-medium">
                 <Leaf className="h-3 w-3" /> Vegetarian
               </span>
             )}
