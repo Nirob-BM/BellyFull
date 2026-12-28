@@ -348,6 +348,7 @@ export type Database = {
           discount_amount: number
           id: string
           idempotency_key: string | null
+          idempotency_payload_hash: string | null
           order_note: string | null
           order_status: string
           payment_method: string
@@ -376,6 +377,7 @@ export type Database = {
           discount_amount?: number
           id?: string
           idempotency_key?: string | null
+          idempotency_payload_hash?: string | null
           order_note?: string | null
           order_status?: string
           payment_method: string
@@ -403,6 +405,7 @@ export type Database = {
           discount_amount?: number
           id?: string
           idempotency_key?: string | null
+          idempotency_payload_hash?: string | null
           order_note?: string | null
           order_status?: string
           payment_method?: string
@@ -560,6 +563,28 @@ export type Database = {
         }
         Relationships: []
       }
+      track_order_attempts: {
+        Row: {
+          attempted_at: string
+          id: number
+          order_key_hash: string
+          phone_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempted_at?: string
+          id?: never
+          order_key_hash: string
+          phone_hash: string
+        }
+        Update: {
+          attempted_at?: string
+          id?: never
+          order_key_hash?: string
+          phone_hash?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -616,6 +641,43 @@ export type Database = {
         }
         Returns: Json
       }
+      create_order_impl_deep_c: {
+        Args: {
+          _cart_items: Json
+          _coupon_code?: string
+          _delivery_address: string
+          _delivery_area: string
+          _delivery_type: string
+          _idempotency_key?: string
+          _order_note?: string
+          _payment_method: string
+          _scheduled_for?: string
+          _sender_phone: string
+          _transaction_id: string
+          _user_email: string
+          _user_name: string
+          _user_phone: string
+        }
+        Returns: Json
+      }
+      create_order_payload_hash: {
+        Args: {
+          _cart_items: Json
+          _coupon_code: string
+          _delivery_address: string
+          _delivery_area: string
+          _delivery_type: string
+          _order_note: string
+          _payment_method: string
+          _scheduled_for: string
+          _sender_phone: string
+          _transaction_id: string
+          _user_email: string
+          _user_name: string
+          _user_phone: string
+        }
+        Returns: string
+      }
       get_admin_dashboard_stats: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -632,6 +694,7 @@ export type Database = {
         Returns: boolean
       }
       is_restaurant_open: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_restaurant_open_at: { Args: { _at: string }; Returns: boolean }
       normalize_bd_phone: { Args: { _phone: string }; Returns: string }
       parse_time_to_minutes: { Args: { _value: string }; Returns: number }
       rename_category: {
