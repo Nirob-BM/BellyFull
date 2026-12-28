@@ -134,13 +134,14 @@ const BlogPosts = () => {
     };
 
     if (editingPost) {
-      const { error } = await supabase
+      const { data: updated, error } = await supabase
         .from('blog_posts')
         .update(postData)
-        .eq('id', editingPost.id);
+        .eq('id', editingPost.id)
+        .select('id');
 
-      if (error) {
-        toast({ title: 'Error', description: 'Failed to update post', variant: 'destructive' });
+      if (error || !updated || updated.length === 0) {
+        toast({ title: 'Error', description: error ? 'Failed to update post' : 'Post not found (already deleted?) — nothing was changed.', variant: 'destructive' });
       } else {
         toast({ title: 'Success', description: 'Post updated successfully' });
         fetchPosts();
@@ -163,11 +164,12 @@ const BlogPosts = () => {
   const deletePost = async () => {
     if (!deleteId) return;
     setIsDeleting(true);
-    const { error } = await supabase.from('blog_posts').delete().eq('id', deleteId);
+    const { data: deleted, error } = await supabase.from('blog_posts').delete().eq('id', deleteId).select('id');
     setIsDeleting(false);
 
-    if (error) {
-      toast({ title: 'Error', description: 'Failed to delete post', variant: 'destructive' });
+    if (error || !deleted || deleted.length === 0) {
+      toast({ title: 'Error', description: error ? 'Failed to delete post' : 'Post already gone — list refreshed.', variant: 'destructive' });
+      if (!error) { setDeleteId(null); fetchPosts(); }
     } else {
       setDeleteId(null);
       toast({ title: 'Success', description: 'Post deleted' });
@@ -177,16 +179,17 @@ const BlogPosts = () => {
 
   const togglePublish = async (post: BlogPost) => {
     const newStatus = !post.is_published;
-    const { error } = await supabase
+    const { data: toggled, error } = await supabase
       .from('blog_posts')
       .update({ 
         is_published: newStatus,
         published_at: newStatus ? post.published_at || new Date().toISOString() : post.published_at,
       })
-      .eq('id', post.id);
+      .eq('id', post.id)
+      .select('id');
 
-    if (error) {
-      toast({ title: 'Error', description: 'Failed to update post', variant: 'destructive' });
+    if (error || !toggled || toggled.length === 0) {
+      toast({ title: 'Error', description: error ? 'Failed to update post' : 'Post not found — nothing was changed.', variant: 'destructive' });
     } else {
       toast({ title: 'Success', description: newStatus ? 'Post published' : 'Post unpublished' });
       fetchPosts();
