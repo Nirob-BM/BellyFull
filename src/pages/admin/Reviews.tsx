@@ -29,8 +29,8 @@ const Reviews = () => {
     if (error) toast({ title: "Update failed", variant: "destructive" }); else load();
   };
   const restore = async (id: string) => {
-    const { ok } = await restoreRow(supabase as unknown as SoftDeleteClient, "reviews", id);
-    toast(ok ? { title: "Review restored" } : { title: "Restore failed", variant: "destructive" });
+    const { ok, error } = await restoreRow(supabase as unknown as SoftDeleteClient, "reviews", id);
+    toast(ok ? { title: "Review restored" } : { title: "Restore failed", description: error?.message, variant: "destructive" });
     if (ok) load();
   };
   const remove = async () => {
@@ -39,7 +39,7 @@ const Reviews = () => {
     setIsDeleting(true);
     const outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, "reviews", id);
     setIsDeleting(false);
-    if (!outcome.ok) { toast({ title: "Delete failed", variant: "destructive" }); return; }
+    if (!outcome.ok) { toast({ title: "Delete failed", description: outcome.error.message || outcome.error.code, variant: "destructive" }); return; }
     setReviewToDelete(null);
     load();
     if (outcome.mode === "soft") {

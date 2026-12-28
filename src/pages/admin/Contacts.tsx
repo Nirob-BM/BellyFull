@@ -104,8 +104,8 @@ const Contacts = () => {
   };
 
   const restoreSubmission = async (id: string) => {
-    const { ok } = await restoreRow(supabase as unknown as SoftDeleteClient, 'contact_submissions', id);
-    toast(ok ? { title: 'Message restored' } : { title: 'Restore failed', variant: 'destructive' });
+    const { ok, error } = await restoreRow(supabase as unknown as SoftDeleteClient, 'contact_submissions', id);
+    toast(ok ? { title: 'Message restored' } : { title: 'Restore failed', description: error?.message, variant: 'destructive' });
     if (ok) void fetchSubmissions();
   };
 
@@ -116,7 +116,7 @@ const Contacts = () => {
     const outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, 'contact_submissions', id);
     setIsDeleting(false);
     if (!outcome.ok) {
-      toast({ title: 'Error', description: 'Failed to delete', variant: 'destructive' });
+      toast({ title: 'Error', description: `Failed to delete: ${outcome.error.message || outcome.error.code || 'unknown error'}`, variant: 'destructive' });
       return;
     }
     setSubmissions((cur) => cur.filter((r) => r.id !== id));
