@@ -65,7 +65,19 @@ const Reservations = () => {
   useEffect(() => {
     void fetchTabCounts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showDeleted, tab]);
+  }, [showDeleted, tab, debouncedSearch, statusFilter]);
+
+  // Keep list + tab counts fresh when another admin/device changes rows.
+  useEffect(() => {
+    const channel = supabase
+      .channel('reservations-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, () => {
+        void fetchReservationsRef.current();
+        void fetchTabCountsRef.current();
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, []);
 
   const fetchReservations = async (append = false) => {
     const seq = ++fetchSeq.current;
@@ -127,6 +139,11 @@ const Reservations = () => {
     });
   };
 
+  const fetchReservationsRef = useRef(fetchReservations);
+  fetchReservationsRef.current = fetchReservations;
+  const fetchTabCountsRef = useRef(fetchTabCounts);
+  fetchTabCountsRef.current = fetchTabCounts;
+
   const sendNotification = async (reservation: Reservation, status: string) => {
     const { error } = await supabase.functions.invoke('send-notification', {
       body: {
@@ -152,11 +169,14 @@ const Reservations = () => {
     if (!reservation) return;
     setBusyFor(id, true);
     try {
-      const { error } = await supabase.from('reservations').update({ status }).eq('id', id);
-      if (error) {
-        toast({ title: 'Error', description: 'Failed to update reservation', variant: 'destructive' });
+      const { data: updated, error } = await supabase.from('reservations').update({ status }).eq('id', id).select('id');
+      if (error || !updated || updated.length === 0) {
+        toast({ title: 'Error', description: error ? 'Failed to update reservation' : 'Reservation not found (already deleted?) — nothing changed, no email sent.', variant: 'destructive' });
+        void fetchReservations();
+        void fetchTabCounts();
         return;
       }
+      void fetchTabCounts();
       setReservations((cur) =>
         statusFilter !== 'all' && statusFilter !== status
           ? cur.filter((r) => r.id !== id)
@@ -182,17 +202,29 @@ const Reservations = () => {
   };
 
   const restoreReservation = async (id: string) => {
-    const { ok, error } = await restoreRow(supabase as unknown as SoftDeleteClient, 'reservations', id);
-    toast(ok ? { title: 'Reservation restored' } : { title: 'Restore failed', description: error?.message, variant: 'destructive' });
-    if (ok) void fetchReservations();
+    try {
+      const { ok, error } = await restoreRow(supabase as unknown as SoftDeleteClient, 'reservations', id);
+      toast(ok ? { title: 'Reservation restored' } : { title: 'Restore failed', description: error?.message, variant: 'destructive' });
+      if (ok) { void fetchReservations(); void fetchTabCounts(); }
+    } catch {
+      toast({ title: 'Restore failed', description: 'Check your connection and try again.', variant: 'destructive' });
+    }
   };
 
   const deleteReservation = async () => {
     if (!deleteId) return;
     const id = deleteId;
     setIsDeleting(true);
-    const outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, 'reservations', id);
+    let outcome;
+    try {
+      outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, 'reservations', id);
+    } catch {
+      setIsDeleting(false);
+      toast({ title: 'Error', description: 'Failed to delete reservation — check your connection.', variant: 'destructive' });
+      return;
+    }
     setIsDeleting(false);
+    void fetchTabCounts();
     if (!outcome.ok) {
       toast({ title: 'Error', description: `Failed to delete reservation: ${outcome.error.message || outcome.error.code || 'unknown error'}`, variant: 'destructive' });
       return;
