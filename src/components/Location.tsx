@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 import { useOpeningStatus, formatRange } from "@/hooks/useOpeningStatus";
+import { googleMapsEmbedUrl, googleMapsLink, mailtoHref, telHref } from "@/lib/publicFrontend";
 
 const Location = () => {
   const ref = useRef(null);
@@ -19,6 +20,10 @@ const Location = () => {
     closingLabel,
   } = useOpeningStatus();
 
+  const phoneHref = telHref(settings.general.phone);
+  const emailHref = mailtoHref(settings.general.email);
+  const mapsEmbed = googleMapsEmbedUrl(settings.general.googleMapsUrl);
+  const mapsHref = googleMapsLink(settings.general.googleMapsUrl, settings.general.address);
   const statusText = hoursLoading ? "Checking…" : isOpen ? "Open now" : "Closed now";
   const statusNote = hoursLoading
     ? "Loading today's hours…"
@@ -56,17 +61,31 @@ const Location = () => {
             transition={{ duration: 0.6, delay: 0.1 }}
             className="rounded-2xl overflow-hidden shadow-elegant-lg border border-border min-h-[300px] lg:min-h-[380px]"
           >
-            <iframe
-              src={settings.general.googleMapsUrl}
-              width="100%"
-              height="100%"
-              style={{ border: 0, minHeight: 300 }}
-              allowFullScreen
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              title={`${settings.general.restaurantName} Location`}
-              className="w-full h-full min-h-[300px] lg:min-h-[380px]"
-            />
+            {mapsEmbed ? (
+              <iframe
+                src={mapsEmbed}
+                width="100%"
+                height="100%"
+                style={{ border: 0, minHeight: 300 }}
+                allowFullScreen
+                loading="lazy"
+                sandbox="allow-scripts allow-same-origin allow-popups"
+                referrerPolicy="no-referrer-when-downgrade"
+                title={`${settings.general.restaurantName} Location`}
+                className="w-full h-full min-h-[300px] lg:min-h-[380px]"
+              />
+            ) : (
+              <div className="flex min-h-[300px] items-center justify-center bg-muted p-6 text-center lg:min-h-[380px]">
+                <a
+                  href={mapsHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center font-semibold text-primary underline"
+                >
+                  Open our location in Google Maps
+                </a>
+              </div>
+            )}
           </motion.div>
 
           {/* Opening Hours Card */}
@@ -155,7 +174,7 @@ const Location = () => {
                 <Link to="/menu">{isOpen ? "Order now" : "View menu"}</Link>
               </Button>
               <Button asChild size="sm" variant="outline" aria-label="Call the restaurant">
-                <a href={`tel:+88${settings.general.phone.replace(/[^0-9]/g, "")}`}>
+                <a href={phoneHref ?? undefined}>
                   <Phone className="h-4 w-4" />
                 </a>
               </Button>
@@ -205,15 +224,15 @@ const Location = () => {
                 <h3 className="font-display text-lg md:text-xl font-semibold text-foreground mb-2">Contact Us</h3>
                 <div className="space-y-2">
                   <a 
-                    href={`tel:+88${settings.general.phone.replace(/[^0-9]/g, '')}`}
-                    className="flex items-center gap-2 text-sm md:text-base text-muted-foreground hover:text-gold-text transition-colors"
+                    href={phoneHref ?? undefined}
+                    className="flex min-h-11 items-center gap-2 text-sm md:text-base text-muted-foreground hover:text-gold-text transition-colors"
                   >
                     <Phone className="h-4 w-4 flex-shrink-0" />
                     {settings.general.phone}
                   </a>
                   <a 
-                    href={`mailto:${settings.general.email}`}
-                    className="flex items-center gap-2 text-sm md:text-base text-muted-foreground hover:text-gold-text transition-colors break-all"
+                    href={emailHref ?? undefined}
+                    className="flex min-h-11 items-center gap-2 text-sm md:text-base text-muted-foreground hover:text-gold-text transition-colors break-all"
                   >
                     <Mail className="h-4 w-4 flex-shrink-0" />
                     {settings.general.email}
