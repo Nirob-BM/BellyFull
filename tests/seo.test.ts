@@ -39,15 +39,11 @@ test("og overrides and relative images resolve absolutely", () => {
   assert.equal(absoluteUrl("https://cdn.example.com/a.jpg"), "https://cdn.example.com/a.jpg");
 });
 
-test("robots.txt disallows private routes for every agent", () => {
+test("robots.txt does not hide noindex behind Disallow", () => {
   const robots = readFileSync(new URL("../public/robots.txt", import.meta.url), "utf8");
-  const blocks = robots.split(/\n\n+/).filter((b) => b.startsWith("User-agent:"));
-  assert.ok(blocks.length >= 5);
-  for (const block of blocks) {
-    for (const path of ["/69", "/auth", "/checkout", "/track-order"]) {
-      assert.ok(block.includes(`Disallow: ${path}`), `${block.split("\n")[0]} missing ${path}`);
-    }
-  }
+  // Private routes carry noindex meta; Disallow would prevent crawlers
+  // from seeing it and the bare URL could still be indexed.
+  assert.equal(robots.includes("Disallow:"), false);
   assert.ok(robots.includes("Sitemap: https://bellyfull.lovable.app/sitemap.xml"));
 });
 
