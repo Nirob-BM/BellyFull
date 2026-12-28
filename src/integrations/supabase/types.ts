@@ -357,7 +357,6 @@ export type Database = {
           product_details: NonNullable<Json>
           rejection_reason: string | null
           scheduled_for: string | null
-          screenshot_url: string | null
           sender_phone: string | null
           total_amount: number
           transaction_id: string
@@ -386,7 +385,6 @@ export type Database = {
           product_details: NonNullable<Json>
           rejection_reason?: string | null
           scheduled_for?: string | null
-          screenshot_url?: string | null
           sender_phone?: string | null
           total_amount: number
           transaction_id: string
@@ -414,7 +412,6 @@ export type Database = {
           product_details?: NonNullable<Json>
           rejection_reason?: string | null
           scheduled_for?: string | null
-          screenshot_url?: string | null
           sender_phone?: string | null
           total_amount?: number
           transaction_id?: string
@@ -622,6 +619,10 @@ export type Database = {
         }
         Returns: number
       }
+      admin_set_deleted_at: {
+        Args: { _deleted: boolean; _id: string; _table: string }
+        Returns: boolean
+      }
       create_order: {
         Args: {
           _cart_items: Json
@@ -629,6 +630,7 @@ export type Database = {
           _delivery_address: string
           _delivery_area: string
           _delivery_type: string
+          _honeypot?: string
           _idempotency_key?: string
           _order_note?: string
           _payment_method: string
