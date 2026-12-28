@@ -70,6 +70,42 @@ test("softDeleteRow does not hard-delete on permission error", async () => {
   assert.equal(log.length, 1);
 });
 
+test("softDeleteRow prefers admin RPC when available", async () => {
+  const { client, log } = fakeClient({ code: "42501", message: "permission denied" });
+  const rpcCalls: unknown[] = [];
+  client.rpc = async (fn, args) => { rpcCalls.push([fn, args]); return { data: true, error: null }; };
+  const out = await softDeleteRow(client, "orders", "abc");
+  assert.deepEqual(out, { ok: true, mode: "soft" });
+  assert.deepEqual(rpcCalls, [["admin_set_deleted_at", { _table: "orders", _id: "abc", _deleted: true }]]);
+  assert.equal(log.length, 0);
+});
+
+test("softDeleteRow falls back to direct update when RPC missing (pre-SQL)", async () => {
+  const { client, log } = fakeClient(null);
+  client.rpc = async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function public.admin_set_deleted_at in the schema cache" } });
+  const out = await softDeleteRow(client, "orders", "abc");
+  assert.deepEqual(out, { ok: true, mode: "soft" });
+  assert.equal(log.length, 1);
+});
+
+test("softDeleteRow surfaces RPC error instead of hiding it", async () => {
+  const { client, log } = fakeClient(null);
+  client.rpc = async () => ({ data: null, error: { message: "forbidden" } });
+  const out = await softDeleteRow(client, "orders", "abc");
+  assert.equal(out.ok, false);
+  if (!out.ok) assert.equal(out.error.message, "forbidden");
+  assert.equal(log.length, 0);
+});
+
+test("restoreRow uses RPC with _deleted false", async () => {
+  const { client } = fakeClient(null);
+  const rpcCalls: unknown[] = [];
+  client.rpc = async (fn, args) => { rpcCalls.push([fn, args]); return { data: true, error: null }; };
+  const out = await restoreRow(client, "orders", "abc");
+  assert.equal(out.ok, true);
+  assert.deepEqual(rpcCalls, [["admin_set_deleted_at", { _table: "orders", _id: "abc", _deleted: false }]]);
+});
+
 test("restoreRow clears deleted_at", async () => {
   const { client, log } = fakeClient(null);
   const out = await restoreRow(client, "reservations", "r1");

@@ -70,6 +70,14 @@ export async function runActiveQuery<R extends QueryResult>(
 
 // Minimal structural client so this stays testable without Supabase types.
 export interface SoftDeleteClient {
+  // Preferred path (2026-12-28): SECURITY DEFINER RPC that checks the
+  // admin role server-side and stamps deleted_at itself, so a direct
+  // table UPDATE blocked by RLS/grants/triggers can no longer break
+  // admin delete silently. Optional: pre-SQL clients fall back below.
+  rpc?: (
+    fn: string,
+    args: Record<string, unknown>,
+  ) => PromiseLike<{ data: unknown; error: SoftDeleteError | null }>;
   from: (table: SoftDeleteTable) => {
     update: (values: Record<string, unknown>) => {
       eq: (col: string, val: string) => PromiseLike<{ error: SoftDeleteError | null }>;
@@ -85,6 +93,42 @@ export type DeleteOutcome =
   | { ok: true; mode: "hard" } // column missing: old hard delete, no undo
   | { ok: false; error: SoftDeleteError };
 
+/** True when the admin_set_deleted_at RPC has not been created yet. */
+export function isMissingRpc(error: SoftDeleteError | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === "PGRST202" || error.code === "42883") return true;
+  const text = `${error.message || ""} ${error.details || ""} ${error.hint || ""}`;
+  return /admin_set_deleted_at/.test(text) &&
+    /(does not exist|not find|schema cache|function)/i.test(text);
+}
+
+/**
+ * Try the RPC path. Returns null when the RPC is unavailable (pre-SQL)
+ * so the caller falls back to the direct update; otherwise the outcome.
+ */
+async function rpcSetDeletedAt(
+  client: SoftDeleteClient,
+  table: SoftDeleteTable,
+  id: string,
+  deleted: boolean,
+): Promise<{ ok: boolean; error: SoftDeleteError | null } | null> {
+  if (!client.rpc) return null;
+  const { data, error } = await client.rpc("admin_set_deleted_at", {
+    _table: table,
+    _id: id,
+    _deleted: deleted,
+  });
+  if (error) {
+    if (isMissingRpc(error)) return null;
+    return { ok: false, error };
+  }
+  // RPC returns true only when a row was actually stamped/cleared.
+  if (data !== true) {
+    return { ok: false, error: { message: "Row not found or already in that state." } };
+  }
+  return { ok: true, error: null };
+}
+
 /** Soft-delete one row; falls back to hard delete only if deleted_at is missing. */
 export async function softDeleteRow(
   client: SoftDeleteClient,
@@ -92,6 +136,12 @@ export async function softDeleteRow(
   id: string,
   now: Date = new Date(),
 ): Promise<DeleteOutcome> {
+  const viaRpc = await rpcSetDeletedAt(client, table, id, true);
+  if (viaRpc) {
+    return viaRpc.ok
+      ? { ok: true, mode: "soft" }
+      : { ok: false, error: viaRpc.error as SoftDeleteError };
+  }
   const { error } = await client
     .from(table)
     .update({ deleted_at: now.toISOString() })
@@ -109,6 +159,8 @@ export async function restoreRow(
   table: SoftDeleteTable,
   id: string,
 ): Promise<{ ok: boolean; error: SoftDeleteError | null }> {
+  const viaRpc = await rpcSetDeletedAt(client, table, id, false);
+  if (viaRpc) return viaRpc;
   const { error } = await client.from(table).update({ deleted_at: null }).eq("id", id);
   return { ok: !error, error };
 }

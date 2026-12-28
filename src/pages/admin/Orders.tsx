@@ -381,10 +381,10 @@ const Orders = () => {
   };
 
   const restoreOrder = async (orderId: string) => {
-    const { ok } = await restoreRow(supabase as unknown as SoftDeleteClient, "orders", orderId);
+    const { ok, error } = await restoreRow(supabase as unknown as SoftDeleteClient, "orders", orderId);
     toast(ok
       ? { title: "Order restored" }
-      : { title: "Restore failed", variant: "destructive" });
+      : { title: "Restore failed", description: error?.message, variant: "destructive" });
     if (ok) void fetchOrders();
   };
 
@@ -393,7 +393,7 @@ const Orders = () => {
     const outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, "orders", orderId);
     setIsUpdating(false);
     if (!outcome.ok) {
-      toast({ title: "Error", description: "Failed to delete order", variant: "destructive" });
+      toast({ title: "Error", description: `Failed to delete order: ${outcome.error.message || outcome.error.code || "unknown error"}`, variant: "destructive" });
       return;
     }
     setShowDeleteDialog(false);

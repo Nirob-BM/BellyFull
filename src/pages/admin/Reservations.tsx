@@ -182,8 +182,8 @@ const Reservations = () => {
   };
 
   const restoreReservation = async (id: string) => {
-    const { ok } = await restoreRow(supabase as unknown as SoftDeleteClient, 'reservations', id);
-    toast(ok ? { title: 'Reservation restored' } : { title: 'Restore failed', variant: 'destructive' });
+    const { ok, error } = await restoreRow(supabase as unknown as SoftDeleteClient, 'reservations', id);
+    toast(ok ? { title: 'Reservation restored' } : { title: 'Restore failed', description: error?.message, variant: 'destructive' });
     if (ok) void fetchReservations();
   };
 
@@ -194,7 +194,7 @@ const Reservations = () => {
     const outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, 'reservations', id);
     setIsDeleting(false);
     if (!outcome.ok) {
-      toast({ title: 'Error', description: 'Failed to delete reservation', variant: 'destructive' });
+      toast({ title: 'Error', description: `Failed to delete reservation: ${outcome.error.message || outcome.error.code || 'unknown error'}`, variant: 'destructive' });
       return;
     }
     setReservations((cur) => cur.filter((r) => r.id !== id));
