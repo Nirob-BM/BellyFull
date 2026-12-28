@@ -27,6 +27,8 @@ import ComingSoonBanner from "@/components/ComingSoonBanner";
 import Footer from "@/components/Footer";
 import BlurImage from "@/components/ui/blur-image";
 import { resolveImageUrl, sanitizeImageUrl } from "@/lib/imageUrl";
+import { createdAtTime, supabaseImageSrcSet } from "@/lib/publicFrontend";
+import { ErrorRetry } from "@/components/PublicState";
 import Seo from "@/components/Seo";
 
 
@@ -82,6 +84,7 @@ interface MenuItem {
   allergens?: string[] | null;
   spice_level?: number | null;
   prep_time_minutes?: number | null;
+  created_at?: string | null;
 }
 
 interface Category {
@@ -140,10 +143,15 @@ const MenuPage = () => {
 
   // Shared cache with the homepage sections; one realtime channel
   // invalidates both keys when admin edits menu/categories.
-  const { data: categoryRows, isLoading: categoriesLoading } =
-    useVisibleCategories<Category>();
-  const { data: menuRows, isLoading: itemsLoading } =
-    useActiveMenuItems<MenuItem>();
+  const {
+    data: categoryRows, isLoading: categoriesLoading,
+    isError: categoriesError, refetch: refetchCategories, isRefetching: refetchingCategories,
+  } = useVisibleCategories<Category>();
+  const {
+    data: menuRows, isLoading: itemsLoading,
+    isError: itemsError, refetch: refetchItems, isRefetching: refetchingItems,
+  } = useActiveMenuItems<MenuItem>();
+  const isError = categoriesError || itemsError;
   const categories = useMemo(() => categoryRows ?? [], [categoryRows]);
   const menuItems = useMemo(
     () => applyDishConsistencyList(menuRows ?? []),
@@ -182,7 +190,8 @@ const MenuPage = () => {
     if (deepLinkScrolledFor.current === categoryFromUrl) return;
     deepLinkScrolledFor.current = categoryFromUrl;
     const t = window.setTimeout(() => {
-      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      resultsRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
     }, 150);
     return () => window.clearTimeout(t);
   }, [isLoading, categoryFromUrl]);
@@ -190,7 +199,8 @@ const MenuPage = () => {
   // Keep the active tab scrolled into view inside the tab bar
   useEffect(() => {
     const tab = tabRefs.current[activeCategory];
-    tab?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    tab?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", inline: "center", block: "nearest" });
   }, [activeCategory]);
 
   // All allergens present across the menu, for exclusion filters
@@ -246,7 +256,7 @@ const MenuPage = () => {
         result.sort((a, b) => b.price - a.price);
         break;
       case "newest":
-        result.sort((a, b) => new Date(b.id).getTime() - new Date(a.id).getTime());
+        result.sort((a, b) => createdAtTime(b) - createdAtTime(a));
         break;
       default:
         // Keep original sort_order
@@ -279,7 +289,9 @@ const MenuPage = () => {
   // straight to another category (groupedItems only has the filtered one).
   const tabCategories = useMemo<Category[]>(() => {
     const known = new Set(categories.map((c) => c.name));
-    const tabs = [...categories];
+    // Zero-item categories get no tab (deep links to them still resolve
+    // via knownCategoryNames and show the explicit empty state).
+    const tabs = categories.filter((c) => menuItems.some((i) => i.category === c.name));
     if (menuItems.some((i) => !known.has(i.category))) {
       tabs.push({ id: "other", name: "Other", icon_url: null, is_visible: true, sort_order: 999 });
     }
@@ -294,8 +306,9 @@ const MenuPage = () => {
 
   const handleViewImage = (item: MenuItem, e: React.MouseEvent) => {
     e.stopPropagation();
-    setDetailItem(item);
-    setIsDetailOpen(true);
+    // Eye = full-image lightbox (image click opens the detail modal).
+    setLightboxItem(item);
+    setIsLightboxOpen(true);
   };
 
   const handleImageClick = (item: MenuItem) => {
@@ -312,12 +325,15 @@ const MenuPage = () => {
       });
       return;
     }
-    addItem({
+    if (!addItem({
       id: item.id,
       name: item.name,
       price: item.price,
       image_url: item.image_url || undefined
-    });
+    })) {
+      toast({ title: "Your cart is full", description: "Remove an item before adding more.", variant: "destructive" });
+      return;
+    }
     toast({
       title: "Added to your order 🎉",
       description: `1x ${item.name} - ৳${item.price}`,
@@ -349,18 +365,11 @@ const MenuPage = () => {
 
 
   const getItemImages = (item: MenuItem): string[] => {
-    const allImages: string[] = [];
-    if (item.images && item.images.length > 0) {
-      const cleaned = item.images
-        .map((img) => sanitizeImageUrl(img))
-        .filter((img): img is string => Boolean(img));
-      allImages.push(...cleaned);
-    }
-    if (allImages.length === 0) {
-      const primaryImage = sanitizeImageUrl(item.image_url) || getFallbackImage(item.name, item.category);
-      allImages.push(primaryImage);
-    }
-    return allImages;
+    const candidates = [item.image_url, ...(item.images ?? [])]
+      .map((img) => sanitizeImageUrl(img))
+      .filter((img): img is string => Boolean(img));
+    const unique = [...new Set(candidates)];
+    return unique.length > 0 ? unique : [getFallbackImage(item.name, item.category)];
   };
 
   const handleAddToOrder = (goToCheckout = false) => {
@@ -373,12 +382,15 @@ const MenuPage = () => {
       });
       return;
     }
-    addItem({
+    if (!addItem({
       id: selectedItem.id,
       name: selectedItem.name,
       price: selectedItem.price,
       image_url: selectedItem.image_url || undefined
-    }, quantity);
+    }, quantity)) {
+      toast({ title: "Your cart is full", description: "Remove an item before adding more.", variant: "destructive" });
+      return;
+    }
 
     if (goToCheckout) {
       setIsDialogOpen(false);
@@ -412,40 +424,37 @@ const MenuPage = () => {
       className="group bg-card rounded-2xl overflow-hidden shadow-elegant border border-border hover:shadow-elegant-lg hover:-translate-y-1 hover:border-secondary/40 focus-within:shadow-elegant-lg focus-within:border-secondary/40 transition-all duration-300 ease-out"
     >
       {/* Image - Click to view dish details */}
-      <div
-        className="relative aspect-[4/3] overflow-hidden bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        onClick={() => handleImageClick(item)}
-        role="link"
-        tabIndex={0}
-        aria-label={`View details of ${item.name}`}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleImageClick(item);
-          }
-        }}
-      >
+      <div className="relative aspect-[4/3] overflow-hidden bg-muted">
         <BlurImage
           src={resolveImageUrl(item.image_url, getFallbackImage(item.name, item.category))}
+          srcSet={supabaseImageSrcSet(sanitizeImageUrl(item.image_url))}
+          sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
           fallbackSrc={getFallbackImage(item.name, item.category)}
+          labelFallback
           alt={item.name}
           wrapperClassName="absolute inset-0 w-full h-full"
           className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-110 motion-reduce:group-hover:scale-100"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-primary/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-primary/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300" />
+        <button
+          type="button"
+          onClick={() => handleImageClick(item)}
+          aria-label={`View details of ${item.name}`}
+          className="absolute inset-0 z-[1] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary"
+        />
 
         {/* Eye Icon - View Details */}
         <button
           onClick={(e) => handleViewImage(item, e)}
           aria-label={`View full image of ${item.name}`}
-          className="absolute top-2 right-2 sm:top-4 sm:right-4 flex h-11 w-11 items-center justify-center rounded-full bg-card/90 backdrop-blur-sm text-foreground hover:bg-secondary hover:text-secondary-foreground hover:scale-110 focus-visible:scale-110 focus-visible:bg-secondary focus-visible:text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary transition-all duration-200 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 shadow-lg"
+          className="absolute top-2 right-2 z-[2] sm:top-4 sm:right-4 flex h-11 w-11 items-center justify-center rounded-full bg-card/90 backdrop-blur-sm text-foreground hover:bg-secondary hover:text-secondary-foreground hover:scale-110 focus-visible:scale-110 focus-visible:bg-secondary focus-visible:text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary transition-all duration-200 opacity-100 md:opacity-0 md:group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 shadow-lg"
           title="View full image"
         >
           <Eye className="h-4 w-4 sm:h-5 sm:w-5" />
         </button>
 
         {/* Badges */}
-        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-wrap gap-1.5 sm:gap-2 max-w-[75%]">
+        <div className="pointer-events-none absolute top-3 left-3 z-[2] sm:top-4 sm:left-4 flex flex-wrap gap-1.5 sm:gap-2 max-w-[75%]">
           {item.is_popular && (
             <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full bg-secondary text-secondary-foreground text-[10px] sm:text-xs font-medium">
               <Star className="h-2.5 w-2.5 sm:h-3 sm:w-3 fill-current" />
@@ -453,13 +462,13 @@ const MenuPage = () => {
             </span>
           )}
           {item.is_spicy && (
-            <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full bg-destructive text-destructive-foreground text-[10px] sm:text-xs font-medium">
+            <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full bg-red-700 text-white text-[10px] sm:text-xs font-medium">
               <Flame className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
               Spicy
             </span>
           )}
           {item.is_veg && (
-            <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full bg-green-500 text-white text-[10px] sm:text-xs font-medium">
+            <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full bg-green-700 text-white text-[10px] sm:text-xs font-medium">
               <Leaf className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
               Veg
             </span>
@@ -467,7 +476,7 @@ const MenuPage = () => {
         </div>
 
         {/* Price Badge */}
-        <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4">
+        <div className="pointer-events-none absolute bottom-3 right-3 z-[2] sm:bottom-4 sm:right-4">
           <span className="inline-block px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg bg-card/95 backdrop-blur-sm font-display text-base sm:text-lg font-bold text-gold-text">
             ৳{item.price}
           </span>
@@ -499,21 +508,41 @@ const MenuPage = () => {
     </motion.div>
   );
 
+  // Schema always describes the full active menu (incl. "Other"), never
+  // the visitor's current search/filter view.
+  const schemaSections = (() => {
+    const known = new Set(categories.map((c) => c.name));
+    const sections = categories
+      .map((category) => ({ category, items: menuItems.filter((m) => m.category === category.name) }))
+      .filter(({ items }) => items.length > 0);
+    const other = menuItems.filter((m) => !known.has(m.category));
+    if (other.length > 0) {
+      sections.push({
+        category: { id: "other", name: "Other", icon_url: null, is_visible: true, sort_order: 999 },
+        items: other,
+      });
+    }
+    return sections;
+  })();
   const menuSchema = {
     "@context": "https://schema.org",
     "@type": "Menu",
     name: "Belly Full Menu",
-    hasMenuSection: categories.map((c) => ({
+    hasMenuSection: schemaSections.map(({ category, items }) => ({
       "@type": "MenuSection",
-      name: c.name,
-      hasMenuItem: menuItems
-        .filter((m) => m.category === c.name)
-        .map((m) => ({
-          "@type": "MenuItem",
-          name: m.name,
-          description: m.description ?? undefined,
-          offers: { "@type": "Offer", price: m.price, priceCurrency: "BDT" },
-        })),
+      name: category.name,
+      hasMenuItem: items.map((m) => ({
+        "@type": "MenuItem",
+        name: m.name,
+        description: m.description ?? undefined,
+        url: `https://bellyfull.lovable.app/product/${m.id}`,
+        offers: {
+          "@type": "Offer",
+          price: m.price,
+          priceCurrency: "BDT",
+          availability: "https://schema.org/InStock",
+        },
+      })),
     })),
   };
 
@@ -768,8 +797,10 @@ const MenuPage = () => {
                       })()
                     ) : (
                       <img
-                        src={category.icon_url}
+                        src={sanitizeImageUrl(category.icon_url) ?? undefined}
                         alt=""
+                        width={16}
+                        height={16}
                         className="w-4 h-4 object-cover rounded"
                         loading="lazy"
                         decoding="async"
@@ -796,8 +827,17 @@ const MenuPage = () => {
             </div>
           )}
 
+          {/* Error State — a failed load is not an empty menu */}
+          {!isLoading && isError && (
+            <ErrorRetry
+              message="We couldn't load our menu right now. Please check your connection and try again."
+              onRetry={() => { void refetchCategories(); void refetchItems(); }}
+              isRetrying={refetchingCategories || refetchingItems}
+            />
+          )}
+
           {/* Empty State */}
-          {!isLoading && filteredAndSortedItems.length === 0 && (
+          {!isLoading && !isError && filteredAndSortedItems.length === 0 && (
             <div className="text-center py-12" role="status">
               <p className="text-muted-foreground">
                 {categoryNotFound
@@ -824,7 +864,7 @@ const MenuPage = () => {
           )}
 
           {/* Results Count (search/filter mode) */}
-          {!isLoading && filteredAndSortedItems.length > 0 && searchQuery && (
+          {!isLoading && !isError && filteredAndSortedItems.length > 0 && searchQuery && (
             <div className="text-center mb-6">
               <p className="text-sm text-muted-foreground">
                 Showing {filteredAndSortedItems.length} {filteredAndSortedItems.length === 1 ? 'item' : 'items'}
@@ -834,7 +874,7 @@ const MenuPage = () => {
           )}
 
           {/* Flat grid while searching */}
-          {!isLoading && searchQuery && filteredAndSortedItems.length > 0 && (
+          {!isLoading && !isError && searchQuery && filteredAndSortedItems.length > 0 && (
             <>
               <h2 className="sr-only">Search Results</h2>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-8">
@@ -844,7 +884,7 @@ const MenuPage = () => {
           )}
 
           {/* Grouped menu sections (single section when filtered) */}
-          {!isLoading && !searchQuery && groupedItems.length > 0 && (
+          {!isLoading && !isError && !searchQuery && groupedItems.length > 0 && (
             <div className="space-y-14">
               {groupedItems.map(({ category, items }) => (
                 <section
@@ -867,8 +907,10 @@ const MenuPage = () => {
                         })()
                       ) : (
                         <img
-                          src={category.icon_url}
+                          src={sanitizeImageUrl(category.icon_url) ?? undefined}
                           alt=""
+                          width={36}
+                          height={36}
                           className="w-9 h-9 object-cover rounded-full"
                           loading="lazy"
                           decoding="async"
