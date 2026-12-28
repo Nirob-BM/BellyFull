@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 interface BlurImageProps extends ImgHTMLAttributes<HTMLImageElement> {
   wrapperClassName?: string;
   fallbackSrc?: string;
+  /** Show an "Illustrative photo" label when the fallback (stock) image is used. */
+  labelFallback?: boolean;
 }
 
 /**
@@ -23,18 +25,23 @@ const BlurImage = ({
   decoding = "async",
   alt = "",
   src,
+  srcSet,
   fallbackSrc,
+  labelFallback = false,
   ...props
 }: BlurImageProps) => {
   const [loaded, setLoaded] = useState(false);
   const [currentSrc, setCurrentSrc] = useState(src);
-  const [errored, setErrored] = useState(false);
+  const [currentSrcSet, setCurrentSrcSet] = useState(srcSet);
+  // 0 = primary (maybe transformed srcSet), 1 = original src, 2 = fallback
+  const [stage, setStage] = useState(0);
 
   useEffect(() => {
     setCurrentSrc(src);
+    setCurrentSrcSet(srcSet);
     setLoaded(false);
-    setErrored(false);
-  }, [src]);
+    setStage(0);
+  }, [src, srcSet]);
 
   return (
     <span className={cn("relative block overflow-hidden", wrapperClassName)}>
@@ -47,6 +54,7 @@ const BlurImage = ({
       <img
         {...props}
         src={currentSrc as string | undefined}
+        srcSet={currentSrcSet}
         alt={alt}
         loading={loading}
         decoding={decoding}
@@ -55,8 +63,16 @@ const BlurImage = ({
           onLoad?.(e);
         }}
         onError={(e) => {
-          if (!errored && fallbackSrc && currentSrc !== fallbackSrc) {
-            setErrored(true);
+          // Transformed (srcSet) variant failed — e.g. Supabase image
+          // transforms not enabled: retry the untouched original first.
+          if (stage === 0 && currentSrcSet) {
+            setStage(1);
+            setCurrentSrcSet(undefined);
+            return;
+          }
+          if (stage < 2 && fallbackSrc && currentSrc !== fallbackSrc) {
+            setStage(2);
+            setCurrentSrcSet(undefined);
             setCurrentSrc(fallbackSrc);
             return;
           }
@@ -69,6 +85,11 @@ const BlurImage = ({
           className
         )}
       />
+      {labelFallback && (stage === 2 || (fallbackSrc !== undefined && currentSrc === fallbackSrc)) && (
+        <span className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-full bg-foreground/70 px-2 py-0.5 text-[10px] font-medium text-background">
+          Illustrative photo
+        </span>
+      )}
     </span>
   );
 };
