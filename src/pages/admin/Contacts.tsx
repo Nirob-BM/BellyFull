@@ -91,9 +91,9 @@ const Contacts = () => {
   };
 
   const markAsRead = async (id: string) => {
-    const { error } = await supabase.from('contact_submissions').update({ is_read: true }).eq('id', id);
-    if (error) {
-      toast({ title: 'Error', description: 'Failed to update', variant: 'destructive' });
+    const { data: updated, error } = await supabase.from('contact_submissions').update({ is_read: true }).eq('id', id).select('id');
+    if (error || !updated || updated.length === 0) {
+      toast({ title: 'Error', description: error ? 'Failed to update' : 'Message not found — nothing was changed.', variant: 'destructive' });
     } else {
       setSubmissions((cur) =>
         filterUnread
