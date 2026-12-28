@@ -18,7 +18,6 @@ import {
   FileSpreadsheet,
   FileText,
   FileJson,
-  ImageIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PillButton } from "@/components/ui/animated-pill";
@@ -44,7 +43,6 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { buildInvoiceHtml, formatDhakaDateTime } from "@/lib/adminRemaining";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
-import { exportOrdersToCSV, exportOrdersToPDF, exportOrdersToJSON } from "@/lib/exportOrders";
 import { escapeIlikeTerm } from "@/lib/adminValidation";
 import { parseOrderItems } from "@/lib/adminData";
 import { nextOrderStatus, type OrderStatus } from "@/lib/orderWorkflow";
@@ -57,6 +55,82 @@ import {
 
 const PAGE_SIZE = 25;
 const EXPORT_CAP = 1000;
+
+// Export is PII-trimmed on purpose: no email, delivery address, sender
+// phone, transaction id, order note or idempotency key/hash ever leaves
+// in a file. Name + phone stay (needed to fulfil/report) and the export
+// is behind a confirm dialog that says so.
+type ExportRow = {
+  order_id: string; date_dhaka: string; customer_name: string; phone: string;
+  items: string; total_bdt: number; payment_method: string; status: string;
+  delivery_type: string; scheduled_dhaka: string; coupon_code: string;
+  discount_bdt: number;
+};
+const toExportRow = (o: Order): ExportRow => ({
+  order_id: shortOrderId(o.id),
+  date_dhaka: formatDhakaDateTime(o.created_at),
+  customer_name: o.user_name,
+  phone: o.user_phone,
+  items: o.product_details.map((i) => `${i.name} x${i.quantity}`).join("; "),
+  total_bdt: Number(o.total_amount) || 0,
+  payment_method: o.payment_method,
+  status: o.order_status,
+  delivery_type: o.delivery_type,
+  scheduled_dhaka: o.scheduled_for ? formatDhakaDateTime(o.scheduled_for) : "",
+  coupon_code: o.coupon_code || "",
+  discount_bdt: Number(o.discount_amount) || 0,
+});
+const downloadBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+const csvCell = (v: unknown) => {
+  let t = String(v ?? "");
+  if (/^[\s]*[=+\-@\t\r]/.test(t)) t = "'" + t; // formula-injection guard
+  return `"${t.replace(/"/g, '""')}"`;
+};
+const exportStamp = () => new Date().toISOString().slice(0, 10);
+const writeCsv = (rows: ExportRow[]) => {
+  const head = ["Order ID","Date (Asia/Dhaka)","Customer","Phone","Items","Total (BDT)",
+    "Payment","Status","Delivery","Scheduled (Asia/Dhaka)","Coupon","Discount (BDT)"];
+  const lines = rows.map((r) => [r.order_id, r.date_dhaka, r.customer_name, r.phone,
+    r.items, r.total_bdt, r.payment_method, r.status, r.delivery_type,
+    r.scheduled_dhaka, r.coupon_code, r.discount_bdt].map(csvCell).join(","));
+  // BOM so Excel reads Bangla names correctly instead of mojibake.
+  downloadBlob(new Blob(["\uFEFF" + [head.join(","), ...lines].join("\r\n")],
+    { type: "text/csv;charset=utf-8;" }), `orders-${exportStamp()}.csv`);
+};
+const writeJson = (rows: ExportRow[]) =>
+  downloadBlob(new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" }),
+    `orders-${exportStamp()}.json`);
+const writePdf = async (rows: ExportRow[]) => {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import("jspdf"), import("jspdf-autotable"),
+  ]);
+  const doc = new jsPDF();
+  doc.setFontSize(20); doc.text("Orders Report", 14, 22);
+  doc.setFontSize(10); doc.setTextColor(100);
+  doc.text(`Generated: ${formatDhakaDateTime(new Date().toISOString())} (Asia/Dhaka)`, 14, 30);
+  doc.text(`Total Orders: ${rows.length}`, 14, 36);
+  // Revenue counts accepted/workflow orders only — pending and rejected
+  // are not money earned.
+  const revenue = rows
+    .filter((r) => r.status !== "pending" && r.status !== "rejected")
+    .reduce((sum, r) => sum + r.total_bdt, 0);
+  const counts = new Map<string, number>();
+  rows.forEach((r) => counts.set(r.status, (counts.get(r.status) || 0) + 1));
+  doc.text(`Revenue (excl. pending/rejected): BDT ${revenue.toLocaleString("en-BD")}`, 14, 42);
+  doc.text([...counts].map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join(" | "), 14, 48);
+  autoTable(doc, {
+    head: [["ID", "Date (Dhaka)", "Customer", "Phone", "Items", "Total (BDT)", "Status"]],
+    body: rows.map((r) => [r.order_id, r.date_dhaka, r.customer_name.slice(0, 20),
+      r.phone, r.items.slice(0, 40), String(r.total_bdt), r.status.replace(/_/g, " ")]),
+    startY: 55, styles: { fontSize: 8 }, headStyles: { fillColor: [139, 69, 19] },
+  });
+  doc.save(`orders-${exportStamp()}.pdf`);
+};
 
 interface OrderItem {
   id: string;
@@ -81,7 +155,6 @@ interface Order {
   delivery_address: string | null;
   delivery_area: string | null;
   rejection_reason: string | null;
-  screenshot_url: string | null;
   created_at: string;
   // Checkout A-F columns; optional until the checkout SQL is run.
   order_note?: string | null;
@@ -92,13 +165,6 @@ interface Order {
   payment_verified_at?: string | null;
 }
 
-const safeScreenshotUrl = (url: string | null): string | null => {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
-  } catch { return null; }
-};
 
 const nextStatus = (order: Order): OrderStatus | null =>
   nextOrderStatus(order.order_status, order.delivery_type);
@@ -122,6 +188,8 @@ const Orders = () => {
   const [pendingCount, setPendingCount] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [pendingExport, setPendingExport] = useState<"csv" | "pdf" | "json" | null>(null);
+  const fetchSeq = useRef(0);
 
   // Search/filter run on the server, so they cover every order — not just
   // the 25 rows on the current page.
@@ -150,6 +218,7 @@ const Orders = () => {
   );
 
   const fetchOrders = useCallback(async () => {
+    const seq = ++fetchSeq.current;
     setIsLoading(true);
     const [{ data, error, count }, pending] = await Promise.all([
       runActiveQuery((apply) =>
@@ -161,6 +230,7 @@ const Orders = () => {
       }),
     ]);
 
+    if (seq !== fetchSeq.current) return; // a newer fetch superseded this one
     if (error) {
       toast({ title: "Error", description: "Failed to fetch orders", variant: "destructive" });
     } else {
@@ -171,6 +241,8 @@ const Orders = () => {
         product_details: parseOrderItems(order.product_details),
       })) as Order[];
       setOrders(typedOrders);
+      // Keep an open details dialog in sync with the fresh row.
+      setSelectedOrder((cur) => (cur ? typedOrders.find((o) => o.id === cur.id) ?? cur : cur));
       setTotalCount(count || 0);
       setHasNext((count || 0) > (page + 1) * PAGE_SIZE);
     }
@@ -219,21 +291,20 @@ const Orders = () => {
   // just the visible page.
   const exportMatching = async (kind: "csv" | "pdf" | "json") => {
     setIsExporting(true);
+    // Export the view on screen: Deleted view exports deleted orders.
     const { data, error } = await runActiveQuery((apply) =>
-      buildQuery(false, apply ? "active" : null).range(0, EXPORT_CAP - 1));
+      buildQuery(false, apply ? (showDeleted ? "deleted" : "active") : null).range(0, EXPORT_CAP - 1));
     setIsExporting(false);
     if (error || !data) {
       toast({ title: "Export failed", description: "Could not load orders for export", variant: "destructive" });
       return;
     }
-    const rows = data.map((order) => ({
-      ...order,
-      product_details: parseOrderItems(order.product_details),
-    })) as unknown as Parameters<typeof exportOrdersToCSV>[0];
+    const rows = (data as unknown as Order[]).map((order) =>
+      toExportRow({ ...order, product_details: parseOrderItems(order.product_details) }));
     try {
-      if (kind === "csv") exportOrdersToCSV(rows);
-      else if (kind === "pdf") await exportOrdersToPDF(rows);
-      else exportOrdersToJSON(rows);
+      if (kind === "csv") writeCsv(rows);
+      else if (kind === "pdf") await writePdf(rows);
+      else writeJson(rows);
     } catch {
       toast({ title: "Export failed", description: "Could not generate the export file. Check your connection and try again.", variant: "destructive" });
       return;
@@ -288,21 +359,24 @@ const Orders = () => {
       return;
     }
     setIsUpdating(true);
-
-    const { error } = await supabase
+    try {
+    const { data: updated, error } = await supabase
       .from("orders")
       .update({
         order_status: status,
         rejection_reason: reason || null,
       })
-      .eq("id", orderId);
+      .eq("id", orderId)
+      .select("id");
 
-    if (error) {
+    if (error || !updated || updated.length === 0) {
       toast({
         title: "Error",
-        description: error.message?.includes("payment_not_verified")
+        description: error?.message?.includes("payment_not_verified")
           ? "Payment is not verified yet — verify the exact bKash/Nagad amount first."
-          : "Failed to update order",
+          : !error
+            ? "Order not found (already deleted?) — nothing was changed, no email sent."
+            : "Failed to update order",
         variant: "destructive",
       });
     } else {
@@ -325,24 +399,29 @@ const Orders = () => {
       setShowRejectDialog(false);
       setRejectionReason("");
     }
-    setIsUpdating(false);
+    } catch {
+      toast({ title: "Error", description: "Failed to update order — check your connection.", variant: "destructive" });
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   // bKash/Nagad exact-amount verification checklist flag. Until the
   // checkout SQL adds payment_verified, the update fails gracefully.
   const togglePaymentVerified = async (order: Order) => {
     const next = !order.payment_verified;
-    const { error } = await supabase
+    const { data: updated, error } = await supabase
       .from("orders")
       .update({
         payment_verified: next,
         payment_verified_at: next ? new Date().toISOString() : null,
       })
-      .eq("id", order.id);
-    if (error) {
+      .eq("id", order.id)
+      .select("id");
+    if (error || !updated || updated.length === 0) {
       toast({
         title: "Could not save verification",
-        description: error.message?.includes("payment_not_verified")
+        description: error?.message?.includes("payment_not_verified")
           ? "This order has already moved past pending, so payment verification cannot be removed."
           : "Run the checkout SQL (20261226170000_checkout_all.sql) first, then try again.",
         variant: "destructive",
@@ -369,7 +448,21 @@ const Orders = () => {
       toast({ title: "Popup blocked", description: "Allow popups for this site to print the invoice.", variant: "destructive" });
       return;
     }
-    win.document.write(buildInvoiceHtml(order));
+    let html = buildInvoiceHtml(order);
+    const discount = Number(order.discount_amount) || 0;
+    if (discount > 0) {
+      // buildInvoiceHtml has no discount line and folds it into
+      // "Delivery/other"; correct both numbers here.
+      const subtotal = order.product_details.reduce(
+        (sum, i) => sum + (Number(i.price) || 0) * (Number(i.quantity) || 0), 0);
+      const delivery = Math.max(0, Number(order.total_amount) - subtotal + discount);
+      const code = (order.coupon_code || "").replace(/[^A-Za-z0-9_-]/g, "");
+      html = html.replace(/<br>Delivery\/other: ৳[\d.]+/, "");
+      html = html.replace('<p class="n total">',
+        `<p class="n">Discount${code ? ` (${code})` : ""}: -৳${discount}` +
+        `${delivery ? `<br>Delivery/other: ৳${delivery}` : ""}</p><p class="n total">`);
+    }
+    win.document.write(html);
     win.document.close();
     win.focus();
     win.print();
@@ -381,16 +474,27 @@ const Orders = () => {
   };
 
   const restoreOrder = async (orderId: string) => {
-    const { ok, error } = await restoreRow(supabase as unknown as SoftDeleteClient, "orders", orderId);
-    toast(ok
-      ? { title: "Order restored" }
-      : { title: "Restore failed", description: error?.message, variant: "destructive" });
-    if (ok) void fetchOrders();
+    try {
+      const { ok, error } = await restoreRow(supabase as unknown as SoftDeleteClient, "orders", orderId);
+      toast(ok
+        ? { title: "Order restored" }
+        : { title: "Restore failed", description: error?.message, variant: "destructive" });
+      if (ok) void fetchOrders();
+    } catch {
+      toast({ title: "Restore failed", description: "Check your connection and try again.", variant: "destructive" });
+    }
   };
 
   const deleteOrder = async (orderId: string) => {
     setIsUpdating(true);
-    const outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, "orders", orderId);
+    let outcome;
+    try {
+      outcome = await softDeleteRow(supabase as unknown as SoftDeleteClient, "orders", orderId);
+    } catch {
+      setIsUpdating(false);
+      toast({ title: "Error", description: "Failed to delete order — check your connection.", variant: "destructive" });
+      return;
+    }
     setIsUpdating(false);
     if (!outcome.ok) {
       toast({ title: "Error", description: `Failed to delete order: ${outcome.error.message || outcome.error.code || "unknown error"}`, variant: "destructive" });
@@ -475,19 +579,19 @@ const Orders = () => {
             </DropdownMenuTrigger>
             <DropdownMenuContent>
               <DropdownMenuItem
-                onClick={() => void exportMatching("csv")}
+                onClick={() => setPendingExport("csv")}
               >
                 <FileSpreadsheet className="w-4 h-4 mr-2" />
                 Export as CSV
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => void exportMatching("pdf")}
+                onClick={() => setPendingExport("pdf")}
               >
                 <FileText className="w-4 h-4 mr-2" />
                 Export as PDF
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => void exportMatching("json")}
+                onClick={() => setPendingExport("json")}
               >
                 <FileJson className="w-4 h-4 mr-2" />
                 Export as JSON
@@ -596,18 +700,12 @@ const Orders = () => {
                       <Copy className="w-3 h-3" />
                     </Button>
                   </div>
-                  {safeScreenshotUrl(order.screenshot_url) && (
-                    <a href={safeScreenshotUrl(order.screenshot_url)!} target="_blank" rel="noopener noreferrer"
-                       className="inline-flex items-center gap-1 text-primary underline underline-offset-2">
-                      <ImageIcon className="w-4 h-4" /> Payment screenshot
-                    </a>
-                  )}
                   <span className="text-muted-foreground">
                     {formatDhakaDateTime(order.created_at)}
                   </span>
                   <span className="font-mono text-muted-foreground">#{shortOrderId(order.id)}</span>
                   {order.scheduled_for && (
-                    <Badge variant="outline">Scheduled: {formatDhakaDateTime(order.scheduled_for)}</Badge>
+                    <Badge variant="outline">Scheduled: {formatDhakaDateTime(order.scheduled_for)} (Asia/Dhaka)</Badge>
                   )}
                   {order.coupon_code && (
                     <Badge variant="outline">
@@ -767,15 +865,6 @@ const Orders = () => {
                 {selectedOrder.order_note && (
                   <p className="text-sm"><span className="font-medium">Order note:</span> {selectedOrder.order_note}</p>
                 )}
-                {safeScreenshotUrl(selectedOrder.screenshot_url) ? (
-                  <a href={safeScreenshotUrl(selectedOrder.screenshot_url)!} target="_blank" rel="noopener noreferrer" className="block">
-                    <img src={safeScreenshotUrl(selectedOrder.screenshot_url)!} alt="Payment screenshot"
-                         className="mt-2 max-h-64 w-auto rounded-lg border object-contain" loading="lazy" />
-                    <span className="text-sm text-primary underline underline-offset-2">Open full screenshot</span>
-                  </a>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No payment screenshot</p>
-                )}
               </div>
 
               <div className="bg-muted rounded-lg p-4 space-y-2">
@@ -788,6 +877,12 @@ const Orders = () => {
                     <span>৳{item.price * item.quantity}</span>
                   </div>
                 ))}
+                {(Number(selectedOrder.discount_amount) || 0) > 0 && (
+                  <div className="flex justify-between text-success">
+                    <span>Discount{selectedOrder.coupon_code ? ` (${selectedOrder.coupon_code})` : ""}</span>
+                    <span>-৳{Number(selectedOrder.discount_amount)}</span>
+                  </div>
+                )}
                 <div className="border-t pt-2 flex justify-between font-bold">
                   <span>Total</span>
                   <span>৳{selectedOrder.total_amount}</span>
@@ -857,6 +952,20 @@ const Orders = () => {
           Next
         </Button>
       </div>
+      <ConfirmDialog
+        open={pendingExport !== null}
+        onOpenChange={(open) => { if (!open) setPendingExport(null); }}
+        title={`Export ${showDeleted ? "deleted " : ""}orders as ${pendingExport?.toUpperCase() ?? ""}?`}
+        description={`This downloads up to ${EXPORT_CAP} matching order(s) including customer names and phone numbers. Email, address, transaction IDs and payment details are excluded. Keep the file private.`}
+        confirmLabel="Export"
+        destructive={false}
+        loading={isExporting}
+        onConfirm={() => {
+          const kind = pendingExport;
+          setPendingExport(null);
+          if (kind) void exportMatching(kind);
+        }}
+      />
       <ConfirmDialog
         open={showDeleteDialog}
         onOpenChange={setShowDeleteDialog}
