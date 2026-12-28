@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Seo from "@/components/Seo";
 import { ArrowLeft, CalendarDays, Loader2 } from "lucide-react";
@@ -7,6 +7,8 @@ import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { sanitizeImageUrl } from "@/lib/imageUrl";
+import { supabaseImageSrcSet } from "@/lib/publicFrontend";
+import { ErrorRetry } from "@/components/PublicState";
 
 interface BlogPostData {
   title: string;
@@ -18,45 +20,95 @@ interface BlogPostData {
   created_at: string;
 }
 
+/** Strip common markdown markers; content is rendered as plain text. */
+const stripMarkdown = (text: string): string =>
+  text
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/_([^_]+)_/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^>\s?/gm, "")
+    .replace(/^[-*+]\s+/gm, "• ");
+
 const BlogPost = () => {
   const { slug } = useParams<{ slug: string }>();
   const [post, setPost] = useState<BlogPostData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const requestSeq = useRef(0);
+
+  const loadPost = useCallback(async () => {
+    const seq = ++requestSeq.current;
+    if (!slug) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadError(false);
+    const { data, error } = await supabase
+      .from("blog_posts")
+      .select("title,slug,excerpt,content,featured_image,published_at,created_at")
+      .eq("slug", slug)
+      .eq("is_published", true)
+      .maybeSingle();
+    if (seq !== requestSeq.current) return;
+    if (error) {
+      setLoadError(true);
+      setPost(null);
+    } else {
+      setPost((data as BlogPostData) || null);
+    }
+    setLoading(false);
+  }, [slug]);
 
   useEffect(() => {
-    (async () => {
-      if (!slug) {
-        setLoading(false);
-        return;
-      }
-      const { data } = await supabase
-        .from("blog_posts")
-        .select("title,slug,excerpt,content,featured_image,published_at,created_at")
-        .eq("slug", slug)
-        .eq("is_published", true)
-        .maybeSingle();
-      setPost((data as BlogPostData) || null);
-      setLoading(false);
-    })();
-  }, [slug]);
+    void loadPost();
+  }, [loadPost]);
 
   const img = post ? sanitizeImageUrl(post.featured_image) : null;
   const description =
     post?.excerpt ||
     (post?.content ? post.content.replace(/\s+/g, " ").slice(0, 155) : "Belly Full Restaurant blog");
-  const paragraphs = (post?.content || "").split(/\n{2,}/).filter(Boolean);
+  const paragraphs = stripMarkdown(post?.content || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
 
   return (
     <div className="min-h-screen bg-background">
       <Seo
         title={post ? `${post.title} — Belly Full Blog` : "Blog — Belly Full Restaurant"}
-        description={description}
+        description={stripMarkdown(description)}
         path={post ? `/blog/${post.slug}` : "/blog"}
         ogTitle={post ? post.title : undefined}
         image={img}
         type="article"
         noindex={!loading && !post}
-      />
+      >
+        {post && (
+          <script type="application/ld+json">
+            {JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "BlogPosting",
+              headline: post.title,
+              description: stripMarkdown(description),
+              image: img ?? undefined,
+              datePublished: post.published_at || post.created_at,
+              author: { "@type": "Organization", name: "Belly Full" },
+              publisher: {
+                "@type": "Organization",
+                name: "Belly Full",
+                logo: {
+                  "@type": "ImageObject",
+                  url: "https://bellyfull.lovable.app/icon-512-maskable.png",
+                },
+              },
+              mainEntityOfPage: `https://bellyfull.lovable.app/blog/${post.slug}`,
+            })}
+          </script>
+        )}
+      </Seo>
       <Header />
       <main className="pb-20 pt-28">
         <div className="container">
@@ -64,6 +116,12 @@ const BlogPost = () => {
             <div className="flex justify-center py-16" role="status" aria-label="Loading blog post">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
+          ) : loadError ? (
+            <ErrorRetry
+              message="We couldn't load this story right now. Please check your connection and try again."
+              onRetry={() => void loadPost()}
+              isRetrying={loading}
+            />
           ) : !post ? (
             <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-10 text-center shadow-elegant">
               <h1 className="mb-2 font-display text-2xl font-bold">Post not found</h1>
@@ -87,8 +145,23 @@ const BlogPost = () => {
                   timeZone: "Asia/Dhaka",
                 })}
               </p>
+              {Date.now() - new Date(post.published_at || post.created_at).getTime() >
+                180 * 24 * 60 * 60 * 1000 && (
+                <p className="mb-8 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground" role="note">
+                  This story is from our archive — menu items and prices may have changed since it was published.
+                </p>
+              )}
               {img && (
-                <img src={img} alt={post.title} decoding="async" className="mb-8 max-h-[28rem] w-full rounded-2xl object-cover shadow-elegant" />
+                <img
+                  src={img}
+                  srcSet={supabaseImageSrcSet(img, [480, 720, 960, 1280])}
+                  sizes="(min-width: 768px) 768px, 100vw"
+                  alt={post.title}
+                  width={1280}
+                  height={720}
+                  decoding="async"
+                  className="mb-8 aspect-[16/9] w-full rounded-2xl object-cover shadow-elegant"
+                />
               )}
               <div className="space-y-5 text-lg leading-relaxed text-foreground">
                 {paragraphs.length > 0 ? (
