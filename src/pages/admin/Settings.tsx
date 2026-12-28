@@ -58,6 +58,8 @@ const defaultPayment: PaymentSettings = {
   bkash_number: '',
   nagad_number: '',
   cod_enabled: false,
+  bkash_type: 'personal',
+  nagad_type: 'personal',
 };
 
 const defaultDelivery: DeliverySettings = {
@@ -109,7 +111,17 @@ const Settings = () => {
     const invalid = (title: string, description: string) =>
       toast({ title, description, variant: 'destructive' });
     if (key === 'general') {
-      const g = value as GeneralSettings;
+      const raw = value as GeneralSettings;
+      const g: GeneralSettings = {
+        ...raw,
+        restaurant_name: raw.restaurant_name.trim(), tagline: raw.tagline.trim(),
+        phone: raw.phone.trim(), email: raw.email.trim().toLowerCase(),
+        address: raw.address.trim(), google_maps_url: raw.google_maps_url.trim(),
+        facebook_url: raw.facebook_url.trim(), instagram_url: raw.instagram_url.trim(),
+        twitter_url: raw.twitter_url.trim(),
+      };
+      value = g;
+      setGeneral(g);
       if (!g.restaurant_name.trim()) return invalid('Restaurant name is required', 'The name cannot be blank.');
       if (g.phone.trim() && !isValidPhone(g.phone)) return invalid('Invalid phone number', 'Enter a valid phone number, e.g. 01863-339695.');
       if (g.email.trim() && !isValidEmail(g.email)) return invalid('Invalid email', 'Enter a valid email address, e.g. info@restaurant.com.');
@@ -129,6 +141,8 @@ const Settings = () => {
         ...pay,
         bkash_number: normalizeBdMobile(pay.bkash_number.trim()),
         nagad_number: normalizeBdMobile(pay.nagad_number.trim()),
+        bkash_type: pay.bkash_type === 'merchant' ? 'merchant' : 'personal',
+        nagad_type: pay.nagad_type === 'merchant' ? 'merchant' : 'personal',
       };
       setPayment(value as PaymentSettings);
     }
@@ -139,28 +153,38 @@ const Settings = () => {
     }
     setIsSaving(true);
 
-    const { data: existing } = await supabase
+    const { data: existing, error: lookupError } = await supabase
       .from('site_settings')
       .select('id')
       .eq('key', key)
       .maybeSingle();
+    if (lookupError) {
+      setIsSaving(false);
+      toast({ title: 'Error saving settings', description: 'Could not check existing settings — nothing was saved. Please retry.', variant: 'destructive' });
+      return;
+    }
 
     let error;
+    let written = 0;
     if (existing) {
       const result = await supabase
         .from('site_settings')
         .update({ value: value as unknown as NonNullable<import('@/integrations/supabase/types').Json>, updated_at: new Date().toISOString() })
-        .eq('key', key);
+        .eq('key', key)
+        .select('key');
       error = result.error;
+      written = result.data?.length ?? 0;
     } else {
       const result = await supabase
         .from('site_settings')
-        .insert([{ key, value: value as unknown as NonNullable<import('@/integrations/supabase/types').Json> }]);
+        .insert([{ key, value: value as unknown as NonNullable<import('@/integrations/supabase/types').Json> }])
+        .select('key');
       error = result.error;
+      written = result.data?.length ?? 0;
     }
 
-    if (error) {
-      toast({ title: 'Error saving settings', description: error.message, variant: 'destructive' });
+    if (error || written === 0) {
+      toast({ title: 'Error saving settings', description: error?.message || 'Nothing was written — please retry.', variant: 'destructive' });
     } else {
       toast({ title: 'Settings saved', description: 'Your changes have been saved successfully' });
     }
@@ -344,6 +368,15 @@ const Settings = () => {
                       <p className="text-sm text-destructive">Must be 11 digits starting with 01.</p>
                     )}
                   </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="bkash_type">bKash Account Type</Label>
+                    <select id="bkash_type" value={payment.bkash_type || 'personal'}
+                      onChange={(e) => setPayment({ ...payment, bkash_type: e.target.value })}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                      <option value="personal">Personal (Send Money)</option>
+                      <option value="merchant">Merchant (Payment)</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="space-y-4">
@@ -367,6 +400,15 @@ const Settings = () => {
                     {!!payment.nagad_number.trim() && !isValidBdMobile(payment.nagad_number) && (
                       <p className="text-sm text-destructive">Must be 11 digits starting with 01.</p>
                     )}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="nagad_type">Nagad Account Type</Label>
+                    <select id="nagad_type" value={payment.nagad_type || 'personal'}
+                      onChange={(e) => setPayment({ ...payment, nagad_type: e.target.value })}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                      <option value="personal">Personal (Send Money)</option>
+                      <option value="merchant">Merchant (Payment)</option>
+                    </select>
                   </div>
                 </div>
               </div>
@@ -439,7 +481,7 @@ const Settings = () => {
                         type="number"
                         min={0}
                         value={delivery.delivery_charge}
-                        onChange={(e) => setDelivery({ ...delivery, delivery_charge: parseInt(e.target.value) || 0 })}
+                        onChange={(e) => setDelivery({ ...delivery, delivery_charge: parseFloat(e.target.value) || 0 })}
                         placeholder="50"
                       />
                     </div>
@@ -450,7 +492,7 @@ const Settings = () => {
                         type="number"
                         min={0}
                         value={delivery.min_order_amount}
-                        onChange={(e) => setDelivery({ ...delivery, min_order_amount: parseInt(e.target.value) || 0 })}
+                        onChange={(e) => setDelivery({ ...delivery, min_order_amount: parseFloat(e.target.value) || 0 })}
                         placeholder="200"
                       />
                     </div>
