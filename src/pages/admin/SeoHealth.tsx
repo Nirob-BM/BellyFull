@@ -102,14 +102,14 @@ const SeoHealth = () => {
       setSitemapOldestLastmod(lastmods[0] || "");
       setSitemapNewestLastmod(lastmods[lastmods.length - 1] || "");
       setSitemapLoaded(true);
-    } catch (err: any) {
+    } catch (err) {
       setSitemapUrls([]);
       setSitemapTotal(0);
       setSitemapStaticCount(0);
       setSitemapDynamicCount(0);
       setSitemapOldestLastmod("");
       setSitemapNewestLastmod("");
-      setSitemapError(err.message || "Could not load the sitemap");
+      setSitemapError(err instanceof Error && err.message ? err.message : "Could not load the sitemap");
       setSitemapLoaded(true);
     }
   };
@@ -151,8 +151,8 @@ const SeoHealth = () => {
       setRobotsRules(rules);
       setRobotsSitemapDirective(sitemapDirective);
       setRobotsLoaded(true);
-    } catch (err: any) {
-      setRobotsError(err.message);
+    } catch (err) {
+      setRobotsError(err instanceof Error ? err.message : 'Could not load robots.txt');
       setRobotsLoaded(true);
     }
   };
@@ -177,17 +177,18 @@ const SeoHealth = () => {
     }
   };
 
+  const safeDecode = (v: string) => { try { return decodeURIComponent(v); } catch { return v; } };
   const productIds = new Set(
     sitemapUrls
       .map((u) => u.loc.match(/\/product\/([^/?#]+)\/?$/)?.[1])
       .filter((id): id is string => !!id)
-      .map((id) => decodeURIComponent(id)),
+      .map((id) => safeDecode(id)),
   );
   const activeIds = new Set(activeDishes.map((d) => d.id));
   const missingDishes = activeDishes.filter((d) => !productIds.has(d.id));
   const orphanUrls = sitemapUrls.filter((u) => {
     const id = u.loc.match(/\/product\/([^/?#]+)\/?$/)?.[1];
-    return id && !activeIds.has(decodeURIComponent(id));
+    return id && !activeIds.has(safeDecode(id));
   });
 
   const sitemapWarnings: string[] = [];
