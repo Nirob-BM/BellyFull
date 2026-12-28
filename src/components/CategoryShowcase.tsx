@@ -3,12 +3,14 @@ import { useActiveMenuItems, useVisibleCategories } from "@/hooks/usePublicData"
 import { motion, useInView } from "framer-motion";
 import { Link } from "react-router-dom";
 import { 
-  Loader2, UtensilsCrossed, ChevronRight, Coffee, Pizza, Salad, Beef, Fish, 
+  UtensilsCrossed, ChevronRight, Coffee, Pizza, Salad, Beef, Fish, 
   Soup, IceCream, Cookie, Sandwich, Drumstick, Egg, Croissant, Apple, Cherry, 
   Grape, Cake, Wine, Beer, GlassWater, CupSoda, Milk, Flame, Leaf, Wheat, ChefHat,
   LucideIcon
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ErrorRetry, LoadingStatus } from "@/components/PublicState";
+import { sanitizeImageUrl } from "@/lib/imageUrl";
 
 // Map of preset icon names to their components
 const presetIconMap: Record<string, LucideIcon> = {
@@ -35,10 +37,15 @@ const CategoryShowcase = () => {
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true, margin: "100px" });
   // Shared cache: same categories/menu_items the Menu section uses.
-  const { data: categoryRows, isLoading: categoriesLoading } =
-    useVisibleCategories<Category>();
-  const { data: menuItems, isLoading: itemsLoading } =
-    useActiveMenuItems<{ category: string }>();
+  const {
+    data: categoryRows, isLoading: categoriesLoading,
+    isError: categoriesError, refetch: refetchCategories, isRefetching: refetchingCategories,
+  } = useVisibleCategories<Category>();
+  const {
+    data: menuItems, isLoading: itemsLoading,
+    isError: itemsError, refetch: refetchItems, isRefetching: refetchingItems,
+  } = useActiveMenuItems<{ category: string }>();
+  const isError = categoriesError || itemsError;
   const isLoading = categoriesLoading || itemsLoading;
 
   const categories = useMemo<CategoryWithCount[]>(() => {
@@ -46,17 +53,41 @@ const CategoryShowcase = () => {
     for (const item of menuItems ?? []) {
       itemCounts[item.category] = (itemCounts[item.category] || 0) + 1;
     }
-    return (categoryRows ?? []).map((cat) => ({
+    const known = new Set((categoryRows ?? []).map((c) => c.name));
+    const otherCount = (menuItems ?? []).filter((i) => !known.has(i.category)).length;
+    const withCounts = (categoryRows ?? []).map((cat) => ({
       ...cat,
       itemCount: itemCounts[cat.name] || 0,
     }));
+    if (otherCount > 0) {
+      withCounts.push({
+        id: "other", name: "Other", slug: "other", description: null,
+        icon_url: null, is_visible: true, sort_order: 999, itemCount: otherCount,
+      });
+    }
+    // Zero-item categories are not shown as empty dead ends.
+    return withCounts.filter((c) => c.itemCount > 0);
   }, [categoryRows, menuItems]);
 
   if (isLoading) {
     return (
       <section className="py-16 bg-muted/30">
-        <div className="container flex items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <div className="container">
+          <LoadingStatus label="Loading categories" />
+        </div>
+      </section>
+    );
+  }
+
+  if (isError) {
+    return (
+      <section className="py-8 bg-muted/30">
+        <div className="container">
+          <ErrorRetry
+            message="We couldn't load our menu categories right now."
+            onRetry={() => { void refetchCategories(); void refetchItems(); }}
+            isRetrying={refetchingCategories || refetchingItems}
+          />
         </div>
       </section>
     );
@@ -125,8 +156,10 @@ const CategoryShowcase = () => {
                       <UtensilsCrossed className="w-7 h-7 sm:w-8 sm:h-8 md:w-10 md:h-10 text-primary" />
                     ) : (
                       <img
-                        src={category.icon_url}
-                        alt={category.name}
+                        src={sanitizeImageUrl(category.icon_url) ?? undefined}
+                        alt=""
+                        width={56}
+                        height={56}
                         className="w-10 h-10 sm:w-12 sm:h-12 md:w-14 md:h-14 object-contain"
                         loading="lazy"
                         decoding="async"
