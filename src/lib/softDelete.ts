@@ -23,12 +23,18 @@ export interface SoftDeleteError {
   hint?: string;
 }
 
-/** True when PostgREST/Postgres says the deleted_at column does not exist yet. */
+/**
+ * True only when PostgREST/Postgres says the deleted_at column itself does
+ * not exist yet. The error code alone is NOT enough: 42703/PGRST204 also
+ * fire for other missing columns, and treating those as "column missing"
+ * used to downgrade a soft delete into a permanent hard delete.
+ */
 export function isMissingDeletedAt(error: SoftDeleteError | null | undefined): boolean {
   if (!error) return false;
-  if (error.code === "42703" || error.code === "PGRST204") return true;
   const text = `${error.message || ""} ${error.details || ""} ${error.hint || ""}`;
-  return /deleted_at/.test(text) && /(does not exist|not find|schema cache|column)/i.test(text);
+  if (!/deleted_at/.test(text)) return false;
+  if (error.code === "42703" || error.code === "PGRST204") return true;
+  return /(does not exist|not find|schema cache|column)/i.test(text);
 }
 
 /** Client-side guard: drop soft-deleted rows from an already-fetched list. */
@@ -69,6 +75,18 @@ export async function runActiveQuery<R extends QueryResult>(
 }
 
 // Minimal structural client so this stays testable without Supabase types.
+// Mutations end in `.select("id")` so the affected-row count is visible:
+// a 0-row update/delete (row already gone, already in that state, or RLS
+// hid it) must never be reported as success.
+export interface SoftDeleteMutation {
+  eq: (col: string, val: string) => SoftDeleteMutation;
+  is: (col: string, val: null) => SoftDeleteMutation;
+  not: (col: string, op: string, val: null) => SoftDeleteMutation;
+  select: (
+    cols: string,
+  ) => PromiseLike<{ data: unknown[] | null; error: SoftDeleteError | null }>;
+}
+
 export interface SoftDeleteClient {
   // Preferred path (2026-12-28): SECURITY DEFINER RPC that checks the
   // admin role server-side and stamps deleted_at itself, so a direct
@@ -79,27 +97,33 @@ export interface SoftDeleteClient {
     args: Record<string, unknown>,
   ) => PromiseLike<{ data: unknown; error: SoftDeleteError | null }>;
   from: (table: SoftDeleteTable) => {
-    update: (values: Record<string, unknown>) => {
-      eq: (col: string, val: string) => PromiseLike<{ error: SoftDeleteError | null }>;
-    };
-    delete: () => {
-      eq: (col: string, val: string) => PromiseLike<{ error: SoftDeleteError | null }>;
-    };
+    update: (values: Record<string, unknown>) => SoftDeleteMutation;
+    delete: () => SoftDeleteMutation;
   };
 }
+
+const rowNotChanged = (): SoftDeleteError => ({
+  message: "Row not found or already in that state.",
+});
 
 export type DeleteOutcome =
   | { ok: true; mode: "soft" }
   | { ok: true; mode: "hard" } // column missing: old hard delete, no undo
   | { ok: false; error: SoftDeleteError };
 
-/** True when the admin_set_deleted_at RPC has not been created yet. */
+/**
+ * True only when the admin_set_deleted_at RPC itself is missing. A bare
+ * 42883/PGRST202 can come from some other function, and "permission
+ * denied for function" is a real authorization failure — neither may
+ * silently downgrade to the direct-update fallback.
+ */
 export function isMissingRpc(error: SoftDeleteError | null | undefined): boolean {
   if (!error) return false;
-  if (error.code === "PGRST202" || error.code === "42883") return true;
   const text = `${error.message || ""} ${error.details || ""} ${error.hint || ""}`;
-  return /admin_set_deleted_at/.test(text) &&
-    /(does not exist|not find|schema cache|function)/i.test(text);
+  if (!/admin_set_deleted_at/.test(text)) return false;
+  if (/permission denied/i.test(text)) return false;
+  if (error.code === "PGRST202" || error.code === "42883") return true;
+  return /(does not exist|not find|schema cache)/i.test(text);
 }
 
 /**
@@ -142,14 +166,25 @@ export async function softDeleteRow(
       ? { ok: true, mode: "soft" }
       : { ok: false, error: viaRpc.error as SoftDeleteError };
   }
-  const { error } = await client
+  // State guard (deleted_at IS NULL): re-deleting must not overwrite the
+  // original deleted_at, and a 0-row result is a failure, not success.
+  const { data, error } = await client
     .from(table)
     .update({ deleted_at: now.toISOString() })
-    .eq("id", id);
-  if (!error) return { ok: true, mode: "soft" };
+    .eq("id", id)
+    .is("deleted_at", null)
+    .select("id");
+  if (!error) {
+    return data && data.length > 0
+      ? { ok: true, mode: "soft" }
+      : { ok: false, error: rowNotChanged() };
+  }
   if (!isMissingDeletedAt(error)) return { ok: false, error };
-  const hard = await client.from(table).delete().eq("id", id);
+  const hard = await client.from(table).delete().eq("id", id).select("id");
   if (hard.error) return { ok: false, error: hard.error };
+  if (!hard.data || hard.data.length === 0) {
+    return { ok: false, error: rowNotChanged() };
+  }
   return { ok: true, mode: "hard" };
 }
 
@@ -161,8 +196,17 @@ export async function restoreRow(
 ): Promise<{ ok: boolean; error: SoftDeleteError | null }> {
   const viaRpc = await rpcSetDeletedAt(client, table, id, false);
   if (viaRpc) return viaRpc;
-  const { error } = await client.from(table).update({ deleted_at: null }).eq("id", id);
-  return { ok: !error, error };
+  // State guard (deleted_at IS NOT NULL): restoring an active row is a
+  // 0-row failure, not a fake success.
+  const { data, error } = await client
+    .from(table)
+    .update({ deleted_at: null })
+    .eq("id", id)
+    .not("deleted_at", "is", null)
+    .select("id");
+  if (error) return { ok: false, error };
+  if (!data || data.length === 0) return { ok: false, error: rowNotChanged() };
+  return { ok: true, error: null };
 }
 
 export const SOFT_DELETE_SQL_HINT =
