@@ -9,11 +9,11 @@ const KEY = "bf-email-mfa-verified";
 
 export function emailMfaEnabled(env: Record<string, unknown> = {}): boolean {
   const v = env.VITE_EMAIL_MFA_ENABLED ??
-    (typeof import.meta !== "undefined" ? (import.meta).env?.VITE_EMAIL_MFA_ENABLED : undefined);
+    (typeof import.meta !== "undefined" ? (import.meta as any).env?.VITE_EMAIL_MFA_ENABLED : undefined);
   return v === "true" || v === true;
 }
-export function normalizeCode(code: string): string { return code.replace(/\D/g, "").slice(0, 6); }
-export function isValidCode(code: string): boolean { return /^\d{6}$/.test(normalizeCode(code)); }
+export function normalizeCode(code: string): string { return code.replace(/\D/g, "").slice(0, 8); }
+export function isValidCode(code: string): boolean { return /^\d{8}$/.test(normalizeCode(code)); }
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 function store(): Store | null { try { return sessionStorage; } catch { return null; } }
