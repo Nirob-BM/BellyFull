@@ -32,6 +32,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { supabase } from "@/integrations/supabase/client";
 import { runActiveQuery, withDeletedFilter } from "@/lib/softDelete";
 import Seo from "@/components/Seo";
+import { emailMfaEnabled, isEmailMfaVerified, emailMfaGate } from "@/lib/emailMfa";
 
 type NavItem = {
   path: string;
@@ -86,6 +87,10 @@ const Admin = () => {
     }
     if (!isAdmin) {
       navigate("/");
+      return;
+    }
+    if (emailMfaGate(emailMfaEnabled(), isEmailMfaVerified(user.id)) === "challenge") {
+      navigate(`/auth?next=${encodeURIComponent(location.pathname)}`);
     }
   }, [user, isAdmin, isLoading, navigate, location.pathname]);
 
@@ -134,7 +139,7 @@ const Admin = () => {
   }, []);
 
   useEffect(() => {
-    if (!user || !isAdmin) return;
+    if (!user || !isAdmin || emailMfaGate(emailMfaEnabled(), isEmailMfaVerified(user.id)) === "challenge") return;
     void loadBadges();
     const timer = window.setInterval(() => void loadBadges(), 60000);
     const channel = supabase
@@ -181,7 +186,7 @@ const Admin = () => {
     );
   }
 
-  if (!user || !isAdmin) {
+  if (!user || !isAdmin || emailMfaGate(emailMfaEnabled(), isEmailMfaVerified(user.id)) === "challenge") {
     return null;
   }
 
