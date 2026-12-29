@@ -5,7 +5,7 @@ over authenticator/WhatsApp.
 
 ## How it works
 Password sign-in → if `VITE_EMAIL_MFA_ENABLED=true`, `/auth` shows a code
-step: "Send code" (`signInWithOtp`, shouldCreateUser:false) → 6-digit code
+step: "Send code" (`signInWithOtp`, shouldCreateUser:false) → 8-digit code
 by email → `verifyOtp(type:'email')` → sessionStorage marker (per user,
 12h) → `/69`. `Admin.tsx` redirects unverified sessions back to `/auth`
 and does not load badges/render. Sign-out clears the marker. Password
@@ -15,7 +15,7 @@ recovery is gated the same way.
 1. Flag stays OFF in production until step 2 is proven — login unchanged.
 2. In Lovable/Supabase Auth email template, ensure the OTP/magic-link
    template contains `{{ .Token }}` (default may send only a link).
-   Send a test code to the admin email (nirob.bm.official@gmail.com) and confirm a 6-digit code arrives.
+   Send a test code to the admin email (nirob.bm.official@gmail.com) and confirm a 8-digit code arrives.
    Built-in email is rate-limited (few/hour, team addresses); custom SMTP
    may be needed for reliability.
 3. Only then build/publish with `VITE_EMAIL_MFA_ENABLED=true`, keep a
