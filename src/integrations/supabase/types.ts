@@ -98,6 +98,7 @@ export type Database = {
         Row: {
           created_at: string
           deleted_at: string | null
+          deleted_by: string | null
           email: string
           id: string
           is_read: boolean | null
@@ -109,6 +110,7 @@ export type Database = {
         Insert: {
           created_at?: string
           deleted_at?: string | null
+          deleted_by?: string | null
           email: string
           id?: string
           is_read?: boolean | null
@@ -119,12 +121,32 @@ export type Database = {
         Update: {
           created_at?: string
           deleted_at?: string | null
+          deleted_by?: string | null
           email?: string
           id?: string
           is_read?: boolean | null
           message?: string
           name?: string
           phone?: string | null
+        }
+        Relationships: []
+      }
+      coupon_validate_attempts: {
+        Row: {
+          attempted_at: string
+          code_hash: string
+          id: number
+        }
+        ComputedFields: never
+        Insert: {
+          attempted_at?: string
+          code_hash: string
+          id?: never
+        }
+        Update: {
+          attempted_at?: string
+          code_hash?: string
+          id?: never
         }
         Relationships: []
       }
@@ -340,8 +362,10 @@ export type Database = {
       orders: {
         Row: {
           coupon_code: string | null
+          coupon_consumed: boolean
           created_at: string
           deleted_at: string | null
+          deleted_by: string | null
           delivery_address: string | null
           delivery_area: string | null
           delivery_type: string | null
@@ -354,6 +378,7 @@ export type Database = {
           payment_method: string
           payment_verified: boolean
           payment_verified_at: string | null
+          payment_verified_by: string | null
           product_details: NonNullable<Json>
           rejection_reason: string | null
           scheduled_for: string | null
@@ -368,8 +393,10 @@ export type Database = {
         ComputedFields: never
         Insert: {
           coupon_code?: string | null
+          coupon_consumed?: boolean
           created_at?: string
           deleted_at?: string | null
+          deleted_by?: string | null
           delivery_address?: string | null
           delivery_area?: string | null
           delivery_type?: string | null
@@ -382,6 +409,7 @@ export type Database = {
           payment_method: string
           payment_verified?: boolean
           payment_verified_at?: string | null
+          payment_verified_by?: string | null
           product_details: NonNullable<Json>
           rejection_reason?: string | null
           scheduled_for?: string | null
@@ -395,8 +423,10 @@ export type Database = {
         }
         Update: {
           coupon_code?: string | null
+          coupon_consumed?: boolean
           created_at?: string
           deleted_at?: string | null
+          deleted_by?: string | null
           delivery_address?: string | null
           delivery_area?: string | null
           delivery_type?: string | null
@@ -409,6 +439,7 @@ export type Database = {
           payment_method?: string
           payment_verified?: boolean
           payment_verified_at?: string | null
+          payment_verified_by?: string | null
           product_details?: NonNullable<Json>
           rejection_reason?: string | null
           scheduled_for?: string | null
@@ -455,6 +486,7 @@ export type Database = {
           created_at: string
           date: string
           deleted_at: string | null
+          deleted_by: string | null
           email: string
           guests: number
           id: string
@@ -470,6 +502,7 @@ export type Database = {
           created_at?: string
           date: string
           deleted_at?: string | null
+          deleted_by?: string | null
           email: string
           guests: number
           id?: string
@@ -484,6 +517,7 @@ export type Database = {
           created_at?: string
           date?: string
           deleted_at?: string | null
+          deleted_by?: string | null
           email?: string
           guests?: number
           id?: string
@@ -501,6 +535,7 @@ export type Database = {
           comment: string | null
           created_at: string
           deleted_at: string | null
+          deleted_by: string | null
           id: string
           is_approved: boolean
           menu_item_id: string
@@ -512,6 +547,7 @@ export type Database = {
           comment?: string | null
           created_at?: string
           deleted_at?: string | null
+          deleted_by?: string | null
           id?: string
           is_approved?: boolean
           menu_item_id: string
@@ -522,6 +558,7 @@ export type Database = {
           comment?: string | null
           created_at?: string
           deleted_at?: string | null
+          deleted_by?: string | null
           id?: string
           is_approved?: boolean
           menu_item_id?: string
@@ -609,6 +646,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_set_deleted_at: {
+        Args: { _deleted: boolean; _id: string; _table: string }
+        Returns: boolean
+      }
       coupon_discount: {
         Args: {
           _coupon: Omit<
@@ -618,10 +659,6 @@ export type Database = {
           _subtotal: number
         }
         Returns: number
-      }
-      admin_set_deleted_at: {
-        Args: { _deleted: boolean; _id: string; _table: string }
-        Returns: boolean
       }
       create_order: {
         Args: {
@@ -642,6 +679,24 @@ export type Database = {
           _user_phone: string
         }
         Returns: Json
+      }
+      create_order_cart_price: { Args: { _cart: Json }; Returns: Json }
+      create_order_coupon_price: {
+        Args: { _code: string; _sub: number }
+        Returns: Json
+      }
+      create_order_delivery_price: {
+        Args: { _addr: string; _area: string; _sub: number }
+        Returns: number
+      }
+      create_order_dup: { Args: { _k: string }; Returns: Json }
+      create_order_guard: {
+        Args: { _dtype: string; _phone: string; _sched: string }
+        Returns: undefined
+      }
+      create_order_hash_link: {
+        Args: { _hash: string; _key: string; _result: Json }
+        Returns: undefined
       }
       create_order_impl_deep_c: {
         Args: {
@@ -680,6 +735,34 @@ export type Database = {
         }
         Returns: string
       }
+      create_order_price: {
+        Args: {
+          _cart_items: Json
+          _coupon_code: string
+          _delivery_address: string
+          _delivery_area: string
+          _delivery_type: string
+        }
+        Returns: Json
+      }
+      create_order_txn: { Args: { _m: string; _t: string }; Returns: string }
+      create_order_validate: {
+        Args: {
+          _cart_items: Json
+          _delivery_address: string
+          _delivery_area: string
+          _delivery_type: string
+          _idempotency_key: string
+          _order_note: string
+          _payment_method: string
+          _scheduled_for: string
+          _sender_phone: string
+          _user_email: string
+          _user_name: string
+          _user_phone: string
+        }
+        Returns: Json
+      }
       get_admin_dashboard_stats: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -699,6 +782,31 @@ export type Database = {
       is_restaurant_open_at: { Args: { _at: string }; Returns: boolean }
       normalize_bd_phone: { Args: { _phone: string }; Returns: string }
       parse_time_to_minutes: { Args: { _value: string }; Returns: number }
+      rate_check_contact: {
+        Args: { _email: string; _msg: string; _name: string; _phone: string }
+        Returns: undefined
+      }
+      rate_check_reservation: {
+        Args: {
+          _date: string
+          _email: string
+          _guests: number
+          _name: string
+          _phone: string
+          _special: string
+          _time: string
+        }
+        Returns: undefined
+      }
+      rate_check_review: {
+        Args: {
+          _comment: string
+          _item: string
+          _name: string
+          _rating: number
+        }
+        Returns: undefined
+      }
       rename_category: {
         Args: {
           _category_id: string
@@ -713,6 +821,10 @@ export type Database = {
       track_order: {
         Args: { _order_id: string; _phone: string }
         Returns: Json
+      }
+      track_order_limited: {
+        Args: { _oh: string; _ph: string }
+        Returns: boolean
       }
       validate_coupon: {
         Args: { _code: string; _subtotal: number }
