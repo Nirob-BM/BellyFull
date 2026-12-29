@@ -12,8 +12,11 @@ import { loadEnv, type Plugin } from "vite";
  * title / description / Open Graph / Twitter tags baked in. The clone still
  * boots the same SPA bundle, so human visitors are unaffected.
  *
- * It must never break a publish: any failure (offline build, Supabase down)
- * is logged and the build continues with the homepage shell.
+ * Product data is fetched from Supabase at build time, falling back to the
+ * committed snapshot in scripts/og-products.json when the build environment
+ * cannot reach Supabase (as on Lovable). Refresh the snapshot when dishes
+ * change. It must never break a publish: failures are logged and the build
+ * continues.
  */
 
 const SITE_URL = "https://bellyfull.lovable.app";
@@ -31,9 +34,6 @@ function readEnvFile(file: string, into: Record<string, string>) {
 }
 
 function supabaseConfig(root: string, mode: string) {
-  // Vite does not populate process.env from .env, and the build cwd is not
-  // guaranteed to be the project root (the first version of this plugin
-  // silently skipped product pages on Lovable for exactly that reason).
   const env: Record<string, string> = { ...loadEnv(mode, root, "VITE_") };
   readEnvFile(path.join(root, ".env"), env);
   readEnvFile(path.resolve(".env"), env);
@@ -43,8 +43,6 @@ function supabaseConfig(root: string, mode: string) {
     env.VITE_SUPABASE_PUBLISHABLE_KEY ||
     "";
   if (!url || !anonKey) {
-    // Last resort: the public fallbacks already committed in the sitemap
-    // script, so product shells still generate if .env is unavailable.
     try {
       const sitemap = fs.readFileSync(
         path.join(root, "scripts", "generate-sitemap.ts"),
@@ -56,7 +54,7 @@ function supabaseConfig(root: string, mode: string) {
         sitemap.match(/SUPABASE_ANON_KEY\s*=[^;]*?"(eyJ[^"]+)"/s)?.[1] ||
         "";
     } catch {
-      // Fall through with whatever we have; caller logs and skips products.
+      // Fall through; caller falls back to the snapshot.
     }
   }
   return { url, anonKey };
@@ -113,8 +111,6 @@ function renderShell(template: string, meta: PageMeta) {
   html = setMeta(html, "name", "twitter:image", meta.image);
   html = setMeta(html, "name", "twitter:image:alt", meta.imageAlt);
   if (meta.image !== DEFAULT_IMAGE) {
-    // The shell's 1920x1080 dimensions describe og-image.jpg only; claiming
-    // them for a dish photo would mislead scrapers about its size.
     html = removeMeta(html, "og:image:width");
     html = removeMeta(html, "og:image:height");
   }
@@ -123,6 +119,43 @@ function renderShell(template: string, meta: PageMeta) {
     html = setMeta(html, "property", "product:price:currency", "BDT");
   }
   return html;
+}
+
+function rowsToPages(rows: Array<Record<string, unknown>>): PageMeta[] {
+  return rows
+    .filter(
+      (row) =>
+        !row.deleted_at &&
+        typeof row.id === "string" &&
+        /^[0-9a-f-]{36}$/i.test(row.id) &&
+        typeof row.name === "string" &&
+        row.name.trim(),
+    )
+    .map((row) => {
+      const name = String(row.name).trim();
+      const rawDescription =
+        typeof row.description === "string" ? row.description.trim() : "";
+      const category = typeof row.category === "string" ? row.category : "";
+      const description =
+        rawDescription.length >= 50
+          ? rawDescription.slice(0, 155)
+          : `${name}${category ? ` (${category})` : ""} at Belly Full Restaurant, Kishoreganj. Order online for takeaway or home delivery.`;
+      const rawImage = typeof row.image_url === "string" ? row.image_url.trim() : "";
+      const image = rawImage.startsWith("https://")
+        ? rawImage
+        : rawImage.startsWith("/")
+          ? `${SITE_URL}${rawImage}`
+          : DEFAULT_IMAGE;
+      return {
+        title: `${name} — Belly Full Restaurant, Kishoreganj`,
+        description,
+        path: `/product/${row.id}`,
+        type: "product",
+        image,
+        imageAlt: name,
+        price: typeof row.price === "number" ? row.price : undefined,
+      };
+    });
 }
 
 async function fetchProducts(root: string, mode: string): Promise<PageMeta[]> {
@@ -138,44 +171,17 @@ async function fetchProducts(root: string, mode: string): Promise<PageMeta[]> {
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`menu_items fetch failed: ${res.status}`);
-    const rows = (await res.json()) as Array<Record<string, unknown>>;
-    return rows
-      .filter(
-        (row) =>
-          !row.deleted_at &&
-          typeof row.id === "string" &&
-          /^[0-9a-f-]{36}$/i.test(row.id) &&
-          typeof row.name === "string" &&
-          row.name.trim(),
-      )
-      .map((row) => {
-        const name = String(row.name).trim();
-        const rawDescription =
-          typeof row.description === "string" ? row.description.trim() : "";
-        const category = typeof row.category === "string" ? row.category : "";
-        const description =
-          rawDescription.length >= 50
-            ? rawDescription.slice(0, 155)
-            : `${name}${category ? ` (${category})` : ""} at Belly Full Restaurant, Kishoreganj. Order online for takeaway or home delivery.`;
-        const rawImage = typeof row.image_url === "string" ? row.image_url.trim() : "";
-        const image = rawImage.startsWith("https://")
-          ? rawImage
-          : rawImage.startsWith("/")
-            ? `${SITE_URL}${rawImage}`
-            : DEFAULT_IMAGE;
-        return {
-          title: `${name} — Belly Full Restaurant, Kishoreganj`,
-          description,
-          path: `/product/${row.id}`,
-          type: "product",
-          image,
-          imageAlt: name,
-          price: typeof row.price === "number" ? row.price : undefined,
-        };
-      });
+    return rowsToPages((await res.json()) as Array<Record<string, unknown>>);
   } finally {
     clearTimeout(timer);
   }
+}
+
+function snapshotProducts(root: string): PageMeta[] {
+  const file = path.join(root, "scripts", "og-products.json");
+  return rowsToPages(
+    JSON.parse(fs.readFileSync(file, "utf8")) as Array<Record<string, unknown>>,
+  );
 }
 
 export function ogPrerender(): Plugin {
@@ -207,11 +213,20 @@ export function ogPrerender(): Plugin {
             imageAlt: "Belly Full Restaurant, Kishoreganj",
           },
         ];
+        let products: PageMeta[] = [];
         try {
-          pages.push(...(await fetchProducts(root, mode)));
+          products = await fetchProducts(root, mode);
         } catch (error) {
-          console.warn("[og-prerender] product pages skipped:", error);
+          console.warn("[og-prerender] live product fetch failed, using snapshot:", error);
         }
+        if (products.length === 0) {
+          try {
+            products = snapshotProducts(root);
+          } catch (error) {
+            console.warn("[og-prerender] product snapshot unavailable:", error);
+          }
+        }
+        pages.push(...products);
         for (const page of pages) {
           const dir = path.join(outDir, page.path);
           fs.mkdirSync(dir, { recursive: true });
