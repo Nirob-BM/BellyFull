@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Plugin } from "vite";
+import { loadEnv, type Plugin } from "vite";
 
 /**
  * Social scrapers (Facebook, WhatsApp, X, ...) do not run JavaScript, so the
@@ -19,23 +19,47 @@ import type { Plugin } from "vite";
 const SITE_URL = "https://bellyfull.lovable.app";
 const DEFAULT_IMAGE = `${SITE_URL}/og-image.jpg`;
 
-function supabaseConfig() {
-  const fromEnvFile: Record<string, string> = {};
+function readEnvFile(file: string, into: Record<string, string>) {
   try {
-    for (const line of fs.readFileSync(path.resolve(".env"), "utf8").split("\n")) {
+    for (const line of fs.readFileSync(file, "utf8").split("\n")) {
       const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*"?([^"\n]*)"?\s*$/);
-      if (match) fromEnvFile[match[1]] = match[2];
+      if (match && !into[match[1]]) into[match[1]] = match[2];
     }
   } catch {
-    // .env is optional; process env below may still provide the values.
+    // Optional: other sources below may still provide the values.
   }
-  return {
-    url: process.env.VITE_SUPABASE_URL || fromEnvFile.VITE_SUPABASE_URL || "",
-    anonKey:
-      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-      fromEnvFile.VITE_SUPABASE_PUBLISHABLE_KEY ||
-      "",
-  };
+}
+
+function supabaseConfig(root: string, mode: string) {
+  // Vite does not populate process.env from .env, and the build cwd is not
+  // guaranteed to be the project root (the first version of this plugin
+  // silently skipped product pages on Lovable for exactly that reason).
+  const env: Record<string, string> = { ...loadEnv(mode, root, "VITE_") };
+  readEnvFile(path.join(root, ".env"), env);
+  readEnvFile(path.resolve(".env"), env);
+  let url = process.env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL || "";
+  let anonKey =
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    "";
+  if (!url || !anonKey) {
+    // Last resort: the public fallbacks already committed in the sitemap
+    // script, so product shells still generate if .env is unavailable.
+    try {
+      const sitemap = fs.readFileSync(
+        path.join(root, "scripts", "generate-sitemap.ts"),
+        "utf8",
+      );
+      url = url || sitemap.match(/SUPABASE_URL\s*=[^;]*?"(https:[^"]+)"/s)?.[1] || "";
+      anonKey =
+        anonKey ||
+        sitemap.match(/SUPABASE_ANON_KEY\s*=[^;]*?"(eyJ[^"]+)"/s)?.[1] ||
+        "";
+    } catch {
+      // Fall through with whatever we have; caller logs and skips products.
+    }
+  }
+  return { url, anonKey };
 }
 
 type PageMeta = {
@@ -70,7 +94,7 @@ function removeMeta(html: string, key: string) {
 function renderShell(template: string, meta: PageMeta) {
   const url = `${SITE_URL}${meta.path}`;
   let html = template.replace(
-    /<title>[^<]*<\/title>/,
+    /<title[^>]*>[\s\S]*?<\/title>/,
     `<title>${escapeAttr(meta.title)}</title>`,
   );
   html = html.replace(
@@ -101,8 +125,8 @@ function renderShell(template: string, meta: PageMeta) {
   return html;
 }
 
-async function fetchProducts(): Promise<PageMeta[]> {
-  const { url, anonKey } = supabaseConfig();
+async function fetchProducts(root: string, mode: string): Promise<PageMeta[]> {
+  const { url, anonKey } = supabaseConfig(root, mode);
   if (!url || !anonKey) throw new Error("Supabase env vars not found");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
@@ -156,12 +180,18 @@ async function fetchProducts(): Promise<PageMeta[]> {
 
 export function ogPrerender(): Plugin {
   let outDir = "dist";
+  let root = process.cwd();
+  let mode = "production";
   return {
     name: "og-prerender",
     apply: "build",
     enforce: "post",
     configResolved(config) {
-      outDir = config.build.outDir;
+      outDir = path.isAbsolute(config.build.outDir)
+        ? config.build.outDir
+        : path.join(config.root, config.build.outDir);
+      root = config.root;
+      mode = config.mode;
     },
     async closeBundle() {
       try {
@@ -178,7 +208,7 @@ export function ogPrerender(): Plugin {
           },
         ];
         try {
-          pages.push(...(await fetchProducts()));
+          pages.push(...(await fetchProducts(root, mode)));
         } catch (error) {
           console.warn("[og-prerender] product pages skipped:", error);
         }
