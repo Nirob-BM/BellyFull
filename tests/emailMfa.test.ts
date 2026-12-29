@@ -15,9 +15,10 @@ test("enabled only on explicit true", () => {
   assert.equal(emailMfaGate(true, true), "allow");
 });
 test("code validation", () => {
-  assert.equal(normalizeCode("12 34-56"), "123456");
-  assert.equal(isValidCode("123456"), true);
-  assert.equal(isValidCode("12345"), false);
+  assert.equal(normalizeCode("12 34-5678"), "12345678");
+  assert.equal(isValidCode("12345678"), true);
+  assert.equal(isValidCode("123456"), false);
+  assert.equal(isValidCode("1234567"), false);
   assert.equal(isValidCode("abcdef"), false);
 });
 test("verified marker per-user and expires", () => {
