@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
-import { imagetools } from "vite-imagetools";
+import { imagetools } from "vite-imagetools";import { ogPrerender } from "./scripts/og-prerender";
 
 
 // https://vitejs.dev/config/
@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     react(),
-    imagetools(),
+    imagetools(), ogPrerender(),
     mode === "development" && componentTagger(),
 
     VitePWA({

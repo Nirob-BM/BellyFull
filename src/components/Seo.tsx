@@ -22,11 +22,11 @@ const Seo = ({ children, ...input }: SeoInput & { children?: ReactNode }) => {
       <meta property="og:title" content={meta.ogTitle} />
       <meta property="og:description" content={meta.ogDescription} />
       {meta.ogUrl && <meta property="og:url" content={meta.ogUrl} />}
-      <meta property="og:image" content={meta.ogImage} />
+      <meta property="og:image" content={meta.ogImage} /> <meta property="og:image:alt" content={meta.ogTitle} />
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={meta.twitterTitle} />
       <meta name="twitter:description" content={meta.twitterDescription} />
-      <meta name="twitter:image" content={meta.twitterImage} />
+      <meta name="twitter:image" content={meta.twitterImage} /> <meta name="twitter:image:alt" content={meta.twitterTitle} />
       {children}
     </Helmet>
   );
