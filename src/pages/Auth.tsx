@@ -104,7 +104,7 @@ const Auth = () => {
     const { error } = await supabase.auth.signInWithOtp({ email: user.email, options: { shouldCreateUser: false } });
     setMfaBusy(false);
     if (error) toast({ title: 'Could not send code', description: 'Please try again later.', variant: 'destructive' });
-    else { setMfaSent(true); toast({ title: 'Code sent', description: 'Check your email for the 6-digit code.' }); }
+    else { setMfaSent(true); toast({ title: 'Code sent', description: 'Check your email for the 8-digit code.' }); }
   };
   const verifyEmailCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,8 +237,8 @@ const Auth = () => {
           </form>
           {needsEmailCode && !isRecovery && (
             <form onSubmit={verifyEmailCode} className="space-y-4 mt-6">
-              <p className="text-sm text-muted-foreground">Enter the 6-digit code sent to your email.</p>
-              <Input inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" aria-label="Email code"
+              <p className="text-sm text-muted-foreground">Enter the 8-digit code sent to your email.</p>
+              <Input inputMode="numeric" autoComplete="one-time-code" placeholder="8-digit code" aria-label="Email code"
                 value={mfaCode} onChange={(e) => setMfaCode(normalizeCode(e.target.value))} className="h-12" />
               <Button type="button" size="lg" variant="outline" className="w-full h-12" disabled={mfaBusy} onClick={sendEmailCode}>
                 {mfaSent ? 'Resend code' : 'Send code to my email'}
