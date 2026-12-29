@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { z } from 'zod';
 import Seo from "@/components/Seo";
 import { supabase } from '@/integrations/supabase/client';
+import { emailMfaEnabled, isEmailMfaVerified, markEmailMfaVerified, normalizeCode, isValidCode } from '@/lib/emailMfa';
 
 // One minimum everywhere (sign-in hint, reset, placeholder). Note: this
 // only rejects short passwords client-side; Supabase Auth policy + MFA
@@ -28,6 +29,9 @@ const Auth = () => {
   const [newPassword, setNewPassword] = useState('');
   const [resetCooldown, setResetCooldown] = useState(0);
   const [isResetting, setIsResetting] = useState(false);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaSent, setMfaSent] = useState(false);
   const location = useLocation();
   const [searchParams] = useSearchParams();
   // Intended admin page after login (?next=/69/orders or router state),
@@ -77,7 +81,7 @@ const Auth = () => {
     try {
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) toast({ title: 'Reset failed', description: 'The link may have expired. Request a new one.', variant: 'destructive' });
-      else { toast({ title: 'Password updated', description: 'You can now sign in.' }); setIsRecovery(false); setNewPassword(''); navigate(nextPath); }
+      else { toast({ title: 'Password updated', description: 'You can now sign in.' }); setIsRecovery(false); setNewPassword(''); if (!emailMfaEnabled()) navigate(nextPath); }
     } finally {
       setIsResetting(false);
     }
@@ -87,11 +91,30 @@ const Auth = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
 
+  const needsEmailCode = !!user && emailMfaEnabled() && !isEmailMfaVerified(user.id);
   useEffect(() => {
-    if (user && !isRecovery) {
+    if (user && !isRecovery && !needsEmailCode) {
       navigate(nextPath);
     }
-  }, [user, navigate, isRecovery, nextPath]);
+  }, [user, navigate, isRecovery, nextPath, needsEmailCode]);
+
+  const sendEmailCode = async () => {
+    if (!user?.email || mfaBusy) return;
+    setMfaBusy(true);
+    const { error } = await supabase.auth.signInWithOtp({ email: user.email, options: { shouldCreateUser: false } });
+    setMfaBusy(false);
+    if (error) toast({ title: 'Could not send code', description: 'Please try again later.', variant: 'destructive' });
+    else { setMfaSent(true); toast({ title: 'Code sent', description: 'Check your email for the 6-digit code.' }); }
+  };
+  const verifyEmailCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.email || !isValidCode(mfaCode) || mfaBusy) return;
+    setMfaBusy(true);
+    const { error } = await supabase.auth.verifyOtp({ email: user.email, token: normalizeCode(mfaCode), type: 'email' });
+    setMfaBusy(false);
+    if (error) toast({ title: 'Invalid code', description: 'Check the code and try again.', variant: 'destructive' });
+    else { markEmailMfaVerified(user.id); navigate(nextPath); }
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -125,8 +148,8 @@ const Auth = () => {
         // Generic message to prevent account enumeration
         toast({ title: 'Login Failed', description: 'Invalid credentials or unable to sign in.', variant: 'destructive' });
       } else {
-        toast({ title: 'Welcome back!', description: 'You have successfully logged in.' });
-        navigate(nextPath);
+        toast({ title: 'Welcome back!', description: emailMfaEnabled() ? 'Now enter the code from your email.' : 'You have successfully logged in.' });
+        if (!emailMfaEnabled()) navigate(nextPath);
       }
     } finally {
       setIsSubmitting(false);
@@ -212,6 +235,19 @@ const Auth = () => {
               {resetCooldown > 0 ? `Forgot password? Wait ${resetCooldown}s to resend` : 'Forgot password?'}
             </button>
           </form>
+          {needsEmailCode && !isRecovery && (
+            <form onSubmit={verifyEmailCode} className="space-y-4 mt-6">
+              <p className="text-sm text-muted-foreground">Enter the 6-digit code sent to your email.</p>
+              <Input inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" aria-label="Email code"
+                value={mfaCode} onChange={(e) => setMfaCode(normalizeCode(e.target.value))} className="h-12" />
+              <Button type="button" size="lg" variant="outline" className="w-full h-12" disabled={mfaBusy} onClick={sendEmailCode}>
+                {mfaSent ? 'Resend code' : 'Send code to my email'}
+              </Button>
+              <Button type="submit" size="lg" className="w-full h-12" disabled={mfaBusy || !isValidCode(mfaCode)}>
+                {mfaBusy ? 'Please wait...' : 'Verify code'}
+              </Button>
+            </form>
+          )}
           {isRecovery && (
             <form onSubmit={handleResetPassword} className="space-y-4 mt-6">
               <p className="text-sm text-muted-foreground">Set a new password for your admin account.</p>

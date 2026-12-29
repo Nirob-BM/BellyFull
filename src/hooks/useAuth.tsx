@@ -1,6 +1,7 @@
 import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { clearEmailMfa } from '@/lib/emailMfa';
 
 interface AuthContextType {
   user: User | null;
@@ -107,6 +108,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // not show "signed out" or navigate away as if it worked.
       return { error: error as Error };
     }
+    clearEmailMfa();
     setUser(null);
     setSession(null);
     setIsAdmin(false);
